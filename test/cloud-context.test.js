@@ -35,6 +35,7 @@ function createCloudModule() {
       return response({ token: 'secure-invite-token' }, 201);
     }
     if (url === '/api/invites/accept') return response({ ok: true });
+    if (url.startsWith('/api/records/')) return response({ records: [] });
     if (url === '/api/auth/login') {
       activeUser = { id: 'user-id', email: body.email };
       return response({ user: activeUser });
@@ -115,4 +116,15 @@ test('signup reports structured API errors without rendering object coercion tex
     () => cloud.signUp('new@example.com', 'a sufficiently long password'),
     error => error.message === 'Neon connection is not configured'
   );
+});
+
+test('GET cloud record requests omit the body property', async () => {
+  const { cloud, calls } = createCloudModule();
+  await cloud.initialize();
+  await cloud.loadWorkspace();
+  await cloud.recordsRequest('products');
+
+  const request = calls.find(call => call.url === '/api/records/products');
+  assert.ok(request);
+  assert.equal(Object.hasOwn(request.options, 'body'), false);
 });

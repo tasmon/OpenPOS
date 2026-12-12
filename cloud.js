@@ -36,12 +36,13 @@
       try { return sessionStorage.getItem(storeKey); } catch { return null; }
     })();
     if (storeScoped && selectedStore) headers['X-OpenPOS-Store'] = selectedStore;
-    const response = await fetch(`/api/${path}`, {
+    const options = {
       method,
       credentials: 'same-origin',
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
+      headers
+    };
+    if (body !== undefined) options.body = JSON.stringify(body);
+    const response = await fetch(`/api/${path}`, options);
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new Error(errorMessage(result.error, `Request failed (${response.status})`));
