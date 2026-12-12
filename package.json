@@ -1,0 +1,81 @@
+{
+  "name": "openpos",
+  "version": "3.1.0",
+  "description": "Open-source point-of-sale app for web, Windows, and Linux",
+  "author": {
+    "name": "Tasmon Islam",
+    "email": "tasmon@outlook.com"
+  },
+  "homepage": "https://pos.linkcore.xyz",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tasmon/OpenPOS.git"
+  },
+  "desktopName": "openpos",
+  "license": "GPL-3.0-only",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never",
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:linux": "electron-builder --linux AppImage deb --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "overrides": {
+    "tar": "^8.1.7"
+  },
+  "build": {
+    "appId": "xyz.linkcore.openpos",
+    "productName": "OpenPOS",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "styles.css",
+      "cloud.js",
+      "db.js",
+      "auth.js",
+      "app.js",
+      "manifest.json",
+      "service-worker.js",
+      "icon.png",
+      "desktop/main.cjs",
+      "products-sample.csv",
+      "customers-sample.csv"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "OpenPOS-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        },
+        {
+          "target": "deb",
+          "arch": ["x64"]
+        }
+      ],
+      "category": "Office",
+      "syncDesktopName": true,
+      "maintainer": "Tasmon Islam <tasmon@outlook.com>",
+      "artifactName": "OpenPOS.${ext}"
+    }
+  }
+}

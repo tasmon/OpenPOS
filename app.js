@@ -8,17 +8,8 @@
   // also listen for unhandledrejection
   window.addEventListener('unhandledrejection', (ev)=>{ console.error('Unhandled promise rejection', ev.reason); try{ const modal = document.getElementById('modal'); const content = document.getElementById('modal-content'); if(modal && content){ content.innerHTML = `<h3>Unhandled promise rejection</h3><pre style="white-space:pre-wrap;max-height:200px;overflow:auto">${ev.reason && ev.reason.stack? ev.reason.stack : JSON.stringify(ev.reason)}</pre>`; modal.style.display='flex'; } }catch(e){} });
 
+  await OpenPOSCloud.initialize();
   await OpenPOSDB.openDB();
-  // If running from the local file system, attempt to import AppData.json in the same folder so the app works out-of-the-box when opened from file://
-  if(location.protocol === 'file:'){
-    try{
-      const resp = await fetch('AppData.json');
-      if(resp && resp.ok){
-        const txt = await resp.text();
-        try{ await OpenPOSDB.importDB(txt); console.log('AppData.json loaded into IndexedDB'); }catch(e){ console.warn('Failed to import AppData.json:', e); }
-      }
-    }catch(e){ console.warn('No AppData.json found or cannot fetch (this is OK):', e); }
-  }
   const pages = document.querySelectorAll('.page'); function showById(id){ pages.forEach(p=>p.style.display = p.id===id ? 'block' : 'none'); }
   const nav = document.getElementById('main-nav'); const loginBtn = document.getElementById('login-btn'); const currentUserSpan = document.getElementById('current-user'); const userAreaEl = document.getElementById('user-area');
 
@@ -28,6 +19,7 @@ async function formatMoney(value){ const curr = await OpenPOSDB.getSetting('curr
 
 // Initial UI state: show welcome. After Start -> check users count
 document.getElementById('start-setup').addEventListener('click', async ()=>{
+  if(OpenPOSCloud.enabled){ showById('auth-gate'); return; }
   const users = await OpenPOSDB.getAll('users');
   const settingFlag = await OpenPOSDB.getSetting('hasUsers');
   const hasUsers = (users && users.length>0) || settingFlag === 'true';
@@ -39,26 +31,87 @@ document.getElementById('start-setup').addEventListener('click', async ()=>{
 });
 document.getElementById('cancel-create').addEventListener('click', ()=>{ showById('welcome'); });
 
-// Create-account form handler (first-run onboarding)
+// Desktop builds use local accounts; browser deployments use Supabase email accounts.
 const createFormEl = document.getElementById('create-form');
 if(createFormEl){ createFormEl.addEventListener('submit', async (e)=>{ e.preventDefault(); const f = new FormData(createFormEl); const username = f.get('username'); const password = f.get('password'); const role = f.get('role') || 'admin'; const qa = [ {q:f.get('q1'), answer:f.get('a1')}, {q:f.get('q2'), answer:f.get('a2')}, {q:f.get('q3'), answer:f.get('a3')} ]; const answered = qa.filter(x=>x.answer && x.answer.trim().length>0).length; if(answered < 2) return alert('Please answer at least two security questions'); const hashed = await OpenPOSAuth.hashSecurityAnswers(qa); try{ await OpenPOSAuth.createUser(username,password,role,hashed); await OpenPOSDB.setSetting('hasUsers','true'); await renderUsersList(); alert('Account created — please login'); document.getElementById('auth-title').textContent='Login'; showById('auth-gate'); }catch(err){ console.error(err); alert('Create user failed: '+(err.message||err)); } }); }
 
-// make "Create account" button in login visible
-const showCreateBtn = document.getElementById('show-create'); if(showCreateBtn){ showCreateBtn.addEventListener('click', ()=>{ showById('create-account'); }); }
+let cloudSignUpMode = false;
+if(OpenPOSCloud.enabled){
+  showById('auth-gate');
+  document.getElementById('welcome').style.display='none';
+  if(OpenPOSCloud.getError()) document.getElementById('auth-error').textContent=OpenPOSCloud.getError().message;
+  document.querySelector('#login-form [name="username"]').type='email';
+  document.querySelector('#login-form [name="username"]').placeholder='Email';
+  document.querySelector('#login-form [name="username"]').autocomplete='email';
+  document.querySelector('#login-form [name="password"]').autocomplete='current-password';
+  document.querySelector('#login-form button[type="submit"]').textContent='Sign in';
+  document.getElementById('show-create').textContent='Create account';
+  document.getElementById('forgot-pw').textContent='Send reset link';
+  document.getElementById('security-questions').style.display='none';
+  document.querySelector('#main-nav button[data-page="users"]').style.display='none';
+  document.querySelector('[data-action="reset"]').style.display='none';
+  document.getElementById('download-recovery').style.display='none';
+  document.getElementById('storage-mode-note').textContent='Your data syncs automatically to your signed-in account. Use Export Backup to keep a separate copy.';
+}else document.getElementById('storage-mode-note').textContent='Data is saved automatically on this computer. Use Export Backup to move or protect your data.';
+const showCreateBtn = document.getElementById('show-create'); if(showCreateBtn){ showCreateBtn.addEventListener('click', ()=>{
+  if(OpenPOSCloud.enabled){
+    cloudSignUpMode=!cloudSignUpMode;
+    document.getElementById('auth-title').textContent=cloudSignUpMode?'Create account':'Login';
+    document.querySelector('#login-form button[type="submit"]').textContent=cloudSignUpMode?'Create account':'Sign in';
+    showCreateBtn.textContent=cloudSignUpMode?'Back to login':'Create account';
+    document.getElementById('forgot-pw').parentElement.style.display=cloudSignUpMode?'none':'block';
+    return;
+  }
+  showById('create-account');
+}); }
 
 // Login UI
-const loginForm = document.getElementById('login-form'); loginForm.addEventListener('submit', async e=>{ e.preventDefault(); const f=new FormData(loginForm); try{ await OpenPOSAuth.login(f.get('username'),f.get('password')); await onLogin(); }catch(err){ alert('Login failed'); } });
+const loginForm = document.getElementById('login-form'); loginForm.addEventListener('submit', async e=>{ e.preventDefault(); const f=new FormData(loginForm); try{
+  if(OpenPOSCloud.enabled && cloudSignUpMode){
+    const result=await OpenPOSAuth.signUp(f.get('username'),f.get('password'));
+    cloudSignUpMode=false;
+    document.getElementById('auth-title').textContent='Login';
+    document.querySelector('#login-form button[type="submit"]').textContent='Sign in';
+    showCreateBtn.textContent='Create account';
+    document.getElementById('forgot-pw').parentElement.style.display='block';
+    if(result.confirmed){ await onLogin(); }
+    else alert('Account created. Check your email to confirm it, then sign in.');
+    return;
+  }
+  await OpenPOSAuth.login(f.get('username'),f.get('password')); await onLogin();
+}catch(err){ console.error('Authentication failed:',err); alert((OpenPOSCloud.enabled?'Authentication failed: ':'Login failed: ')+(err.message||err)); } });
 // forgot password
 document.getElementById('forgot-pw').addEventListener('click', async ()=>{
+  if(OpenPOSCloud.enabled){
+    const email=document.querySelector('#login-form [name="username"]').value.trim();
+    if(!email) return alert('Enter your email address first.');
+    try{ await OpenPOSAuth.requestPasswordReset(email); alert('Password reset link sent. Check your email.'); }
+    catch(err){ console.error('Password reset request failed:',err); alert('Could not send reset email: '+(err.message||err)); }
+    return;
+  }
   const username = prompt('Enter username to reset'); if(!username) return; const user = await OpenPOSAuth.getUserByUsername(username); if(!user) return alert('User not found'); const answers = {};
   // ask QUESTIONS but user needs to provide answers; allow skipping but require at least two correct when verifying
   for(const qa of user.securityQA || []){ const a = prompt('Answer (leave blank to skip): '+qa.q); if(a) answers[qa.q]=a; }
   const ok = await OpenPOSAuth.verifySecurityAnswers(username,answers).catch(()=>false); if(!ok) return alert('Security answers did not match (need at least two correct)'); const np = prompt('Enter new password'); if(!np) return alert('Canceled'); await OpenPOSAuth.resetPassword(username,answers,np); alert('Password reset'); });
 
-async function onLogin(){ const u = OpenPOSAuth.currentUser(); refreshAuth(); nav.classList.remove('hidden'); showById('page-pos'); await renderProducts(); await renderCustomers(); if(u && u.role === 'admin') await renderUsersList(); }
-function refreshAuth(){ const u = OpenPOSAuth.currentUser(); const usersNavBtn = document.querySelector('#main-nav button[data-page="users"]'); if(u){ currentUserSpan.textContent = u.username; loginBtn.style.display='none'; if(userAreaEl) userAreaEl.style.display='flex'; // role-based nav visibility
-    if(usersNavBtn) usersNavBtn.style.display = u.role === 'admin' ? 'inline-block' : 'none'; } else { currentUserSpan.textContent='—'; loginBtn.style.display='inline-block'; if(userAreaEl) userAreaEl.style.display='none'; nav.classList.add('hidden'); showById('welcome'); if(usersNavBtn) usersNavBtn.style.display='none'; } }
+async function onLogin(){ const u = OpenPOSAuth.currentUser(); refreshAuth(); nav.classList.remove('hidden'); await loadSettings(); showById('page-pos'); await renderProducts(); await renderCustomers(); if(u && u.role === 'admin' && !OpenPOSCloud.enabled) await renderUsersList(); }
+function refreshAuth(){ const u = OpenPOSAuth.currentUser(); const usersNavBtn = document.querySelector('#main-nav button[data-page="users"]'); if(u){ currentUserSpan.textContent = u.username; loginBtn.style.display='none'; if(userAreaEl) userAreaEl.style.display='flex';
+    if(usersNavBtn) usersNavBtn.style.display = !OpenPOSCloud.enabled && u.role === 'admin' ? 'inline-block' : 'none'; } else { currentUserSpan.textContent='—'; loginBtn.style.display=OpenPOSCloud.enabled?'none':'inline-block'; if(userAreaEl) userAreaEl.style.display='none'; nav.classList.add('hidden'); showById(OpenPOSCloud.enabled?'auth-gate':'welcome'); if(usersNavBtn) usersNavBtn.style.display='none'; } }
 loginBtn.addEventListener('click', ()=>{ showById('auth-gate'); }); refreshAuth();
+const passwordResetForm=document.getElementById('password-reset-form');
+window.addEventListener('openpos-password-recovery',()=>showById('password-reset'));
+if(passwordResetForm) passwordResetForm.addEventListener('submit',async e=>{
+  e.preventDefault();
+  try{
+    await OpenPOSCloud.updatePassword(new FormData(passwordResetForm).get('password'));
+    OpenPOSCloud.clearPasswordRecovery();
+    passwordResetForm.reset();
+    await onLogin();
+    alert('Password updated.');
+  }catch(err){ console.error('Password update failed:',err); alert('Could not update password: '+(err.message||err)); }
+});
+if(OpenPOSCloud.enabled && OpenPOSCloud.isPasswordRecovery()) showById('password-reset');
+else if(OpenPOSCloud.enabled && OpenPOSCloud.currentUser()) onLogin();
 
 // Nav buttons
 nav.querySelectorAll('button').forEach(b=>b.addEventListener('click', ()=>{ const page = 'page-'+b.dataset.page; showById(page); }));
@@ -69,7 +122,7 @@ async function renderProducts(){ const items = await OpenPOSDB.getAll('products'
 productForm.addEventListener('submit',async e=>{ e.preventDefault(); const f=new FormData(productForm); const id = f.get('id'); const name=f.get('name'); const code=f.get('code'); const category=f.get('category'); const price=parseFloat(f.get('price')||0);
     try{
       if(id){ // update existing
-        await OpenPOSDB.put('products',{id: Number(id), name, code, category, price, updatedAt: new Date().toISOString()});
+        await OpenPOSDB.put('products',{id:OpenPOSCloud.enabled?id:Number(id), name, code, category, price, updatedAt: new Date().toISOString()});
       } else {
         await OpenPOSDB.add('products',{name,code,category,price,createdAt:new Date().toISOString()});
       }
@@ -81,7 +134,7 @@ productForm.addEventListener('submit',async e=>{ e.preventDefault(); const f=new
 // Customers
 const customerForm = document.getElementById('customer-form'); const customersList = document.getElementById('customers-list');
 async function renderCustomers(){ const items = await OpenPOSDB.getAll('customers'); customersList.innerHTML=''; for(const it of items){ const li=document.createElement('li'); li.dataset.id = it.id; li.innerHTML = `<span class="item-label">${it.name} ${it.phone?'- '+it.phone:''}</span>`; const editBtn=document.createElement('button'); editBtn.textContent='Edit'; editBtn.style.marginLeft='8px'; editBtn.addEventListener('click', ()=>{ document.getElementById('customer-id').value = it.id; customerForm.elements['name'].value = it.name; customerForm.elements['phone'].value = it.phone || ''; showById('page-customers'); }); const delBtn=document.createElement('button'); delBtn.textContent='Delete'; delBtn.style.marginLeft='6px'; delBtn.addEventListener('click', async ()=>{ if(!confirm('Delete customer '+it.name+'?')) return; try{ await OpenPOSDB.del('customers', it.id); renderCustomers(); }catch(err){ alert('Delete failed: '+(err.message||err)); } }); li.appendChild(editBtn); li.appendChild(delBtn); customersList.appendChild(li); } }
-customerForm.addEventListener('submit',async e=>{ e.preventDefault(); const f=new FormData(customerForm); const id = f.get('id'); const name = f.get('name'); const phone = f.get('phone'); try{ if(id){ await OpenPOSDB.put('customers',{id: Number(id), name, phone, updatedAt: new Date().toISOString()}); } else { await OpenPOSDB.add('customers',{name,phone,createdAt:new Date().toISOString()}); } customerForm.reset(); document.getElementById('customer-id').value=''; renderCustomers(); }catch(err){ console.error('Customer save failed',err); alert('Customer save failed: '+(err.message||err)); } });
+customerForm.addEventListener('submit',async e=>{ e.preventDefault(); const f=new FormData(customerForm); const id = f.get('id'); const name = f.get('name'); const phone = f.get('phone'); try{ if(id){ await OpenPOSDB.put('customers',{id:OpenPOSCloud.enabled?id:Number(id), name, phone, updatedAt: new Date().toISOString()}); } else { await OpenPOSDB.add('customers',{name,phone,createdAt:new Date().toISOString()}); } customerForm.reset(); document.getElementById('customer-id').value=''; renderCustomers(); }catch(err){ console.error('Customer save failed',err); alert('Customer save failed: '+(err.message||err)); } });
 
 // Users list (admin area)
 const userForm = document.getElementById('user-form'); const usersList = document.getElementById('users-list'); async function renderUsersList(){ const items = await OpenPOSDB.getAll('users'); usersList.innerHTML=''; const cur = OpenPOSAuth.currentUser(); for(const it of items){ const li=document.createElement('li'); li.dataset.id = it.id; li.textContent = `${it.username} (${it.role})`; // admin controls
@@ -1250,20 +1303,13 @@ async function applyLanguage(lang){
 
 async function loadSettings(){ const theme = await OpenPOSDB.getSetting('theme')||'light'; const lang = await OpenPOSDB.getSetting('language')||'en'; const currency = await OpenPOSDB.getSetting('currency')||'USD'; document.documentElement.setAttribute('data-theme', theme); themeSelect.value=theme; langSelect.value=lang; currencySelect.value=currency; await applyLanguage(lang);
   // tax rate setting
-  const taxRateEl = document.getElementById('tax-rate'); const taxSetting = await OpenPOSDB.getSetting('tax.rate'); if(taxRateEl) taxRateEl.value = taxSetting || 0; if(taxRateEl){ taxRateEl.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('tax.rate', taxRateEl.value); renderCart(); }); }
+  const taxRateEl = document.getElementById('tax-rate'); const taxSetting = await OpenPOSDB.getSetting('tax.rate'); if(taxRateEl) taxRateEl.value = taxSetting || 0; if(taxRateEl && !taxRateEl.dataset.listenerAttached){ taxRateEl.dataset.listenerAttached='true'; taxRateEl.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('tax.rate', taxRateEl.value); renderCart(); }); }
   // load business settings into inputs if present
   const bizNameEl = document.getElementById('biz-name'); const bizEmailEl = document.getElementById('biz-email'); const bizPhoneEl = document.getElementById('biz-phone'); const bizAddrEl = document.getElementById('biz-address');
   if(bizNameEl) bizNameEl.value = await OpenPOSDB.getSetting('biz.name') || '';
   if(bizEmailEl) bizEmailEl.value = await OpenPOSDB.getSetting('biz.email') || '';
   if(bizPhoneEl) bizPhoneEl.value = await OpenPOSDB.getSetting('biz.phone') || '';
   if(bizAddrEl) bizAddrEl.value = await OpenPOSDB.getSetting('biz.address') || '';
-  // autosave settings
-  const autosaveEnable = document.getElementById('autosave-enable'); const autosaveInterval = document.getElementById('autosave-interval');
-  const enabled = await OpenPOSDB.getSetting('autosave.enabled'); const minutes = await OpenPOSDB.getSetting('autosave.minutes');
-  if(autosaveEnable) autosaveEnable.checked = enabled === 'true' || enabled === true;
-  if(autosaveInterval) autosaveInterval.value = minutes || 10;
-  // if autosave enabled, attempt to start timer (requires a chosen AppData file handle)
-  if(autosaveEnable && autosaveEnable.checked){ startAutoSave(parseInt(autosaveInterval.value || 10)); }
 }
 
 themeSelect.addEventListener('change', async ()=>{ const v=themeSelect.value; document.documentElement.setAttribute('data-theme', v); await OpenPOSDB.setSetting('theme',v); }); langSelect.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('language',langSelect.value); await applyLanguage(langSelect.value); }); currencySelect.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('currency',currencySelect.value); renderProducts(); renderCart(); });
@@ -1319,48 +1365,6 @@ let deferredPrompt = null; window.addEventListener('beforeinstallprompt', (e)=>{
   const btn = document.createElement('button'); btn.textContent='Install'; btn.style.marginLeft='10px'; btn.onclick = async ()=>{ deferredPrompt.prompt(); const choice = await deferredPrompt.userChoice; if(choice.outcome==='accepted') alert('App installed'); deferredPrompt = null; btn.remove(); }; document.querySelector('.auth-area').appendChild(btn); });
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('service-worker.js').catch(()=>{}); }
 
-// AppData file handling and autosave
-window.appDataHandle = null; let autoSaveTimer = null;
-
-async function chooseAppDataFile(){ if(!window.showSaveFilePicker) return alert('File System Access API not available in this browser.');
-  try{
-    const handle = await window.showSaveFilePicker({suggestedName:'AppData.json',types:[{description:'OpenPOS AppData',accept:{'application/json':['.json']}}]});
-    window.appDataHandle = handle; await OpenPOSDB.setSetting('appdata.filename', handle.name || 'AppData.json'); alert('AppData file chosen: '+(handle.name||'AppData.json'));
-  }catch(e){ console.error(e); alert('Choose file cancelled'); }
-}
-
-async function saveAppDataFile(){ // write full DB JSON to chosen file or prompt
-  const json = await OpenPOSDB.exportDB();
-  if(window.appDataHandle && window.appDataHandle.createWritable){ try{ const writable = await window.appDataHandle.createWritable(); await writable.write(json); await writable.close(); return alert('AppData saved to chosen file'); }catch(e){ console.error(e); alert('Save failed: '+e.message); } }
-  // fallback: ask user to pick file
-  if(!window.showSaveFilePicker) return alert('File System Access API not available. Use Export Backup instead.');
-  try{ const handle = await window.showSaveFilePicker({suggestedName:'AppData.json',types:[{description:'OpenPOS AppData',accept:{'application/json':['.json']}}]}); const writable = await handle.createWritable(); await writable.write(json); await writable.close(); window.appDataHandle = handle; await OpenPOSDB.setSetting('appdata.filename', handle.name||'AppData.json'); alert('AppData saved'); }catch(e){ console.error(e); alert('Save cancelled or failed'); }
-}
-
-async function loadAppDataFile(){ if(!window.showOpenFilePicker) return alert('File System Access API not available.');
-  try{
-    const [handle] = await window.showOpenFilePicker({types:[{description:'OpenPOS AppData',accept:{'application/json':['.json']}}],multiple:false});
-    const file = await handle.getFile(); const txt = await file.text(); try{ await OpenPOSDB.importBackupFile(new File([txt],file.name),{encrypted:false}); }catch(e){ // try raw import
-      await OpenPOSDB.importDB(txt);
-    }
-    window.appDataHandle = handle; await OpenPOSDB.setSetting('appdata.filename', handle.name||'AppData.json'); alert('AppData loaded');
-    await renderProducts(); await renderCustomers(); await renderUsersList();
-  }catch(e){ console.error(e); alert('Load cancelled or failed'); }
-}
-
-function startAutoSave(minutes){ stopAutoSave(); if(!minutes || minutes<1) minutes = 10; autoSaveTimer = setInterval(async ()=>{ if(!window.appDataHandle){ console.warn('Autosave skipped: no AppData file chosen'); return; } try{ await saveAppDataFile(); console.log('Autosave complete'); }catch(e){ console.error('Autosave failed',e); } }, minutes*60*1000); }
-function stopAutoSave(){ if(autoSaveTimer) clearInterval(autoSaveTimer); autoSaveTimer = null; }
-
-// Wire UI buttons (choose/save/load)
-const chooseBtn = document.getElementById('choose-appdata'); if(chooseBtn) chooseBtn.addEventListener('click', ()=>chooseAppDataFile());
-const saveAppBtn = document.getElementById('save-appdata'); if(saveAppBtn) saveAppBtn.addEventListener('click', ()=>saveAppDataFile());
-const loadAppBtn = document.getElementById('load-appdata'); if(loadAppBtn) loadAppBtn.addEventListener('click', ()=>loadAppDataFile());
-
-// autosave UI
-const autosaveEnableEl = document.getElementById('autosave-enable'); const autosaveIntervalEl = document.getElementById('autosave-interval');
-if(autosaveEnableEl){ autosaveEnableEl.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('autosave.enabled', autosaveEnableEl.checked ? 'true' : 'false'); if(autosaveEnableEl.checked){ startAutoSave(parseInt(autosaveIntervalEl.value||10)); } else stopAutoSave(); }); }
-if(autosaveIntervalEl){ autosaveIntervalEl.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('autosave.minutes', autosaveIntervalEl.value); if(autosaveEnableEl && autosaveEnableEl.checked){ startAutoSave(parseInt(autosaveIntervalEl.value||10)); } }); }
-
 // Learn More modal
 const learnBtn = document.getElementById('learn-more'); if(learnBtn){ learnBtn.addEventListener('click', ()=>{
   const modal = document.getElementById('modal'); const content = document.getElementById('modal-content'); content.innerHTML = `<h3>About OpenPOS</h3>
@@ -1394,7 +1398,7 @@ if(userArea && userMenu){
 
   // handle menu actions
   userMenu.querySelectorAll('button').forEach(b=>b.addEventListener('click', async (e)=>{ e.stopPropagation(); const action = b.dataset.action; if(action==='settings'){ showById('page-settings'); showUserMenu(false); } else if(action==='reset'){ const username = OpenPOSAuth.currentUser().username; const user = await OpenPOSAuth.getUserByUsername(username); const answers = {}; for(const qa of user.securityQA||[]){ const a = prompt('Answer: '+qa.q); if(a) answers[qa.q]=a; }
-      const ok = await OpenPOSAuth.verifySecurityAnswers(username,answers).catch(()=>false); if(!ok) return alert('Answers did not match'); const np = prompt('Enter new password'); if(!np) return; await OpenPOSAuth.resetPassword(username,answers,np); alert('Password reset'); showUserMenu(false); } else if(action==='logout'){ if(confirm('Logout?')){ OpenPOSAuth.logout(); refreshAuth(); showUserMenu(false); } } }));
+      const ok = await OpenPOSAuth.verifySecurityAnswers(username,answers).catch(()=>false); if(!ok) return alert('Answers did not match'); const np = prompt('Enter new password'); if(!np) return; await OpenPOSAuth.resetPassword(username,answers,np); alert('Password reset'); showUserMenu(false); } else if(action==='logout'){ if(confirm('Logout?')){ await OpenPOSAuth.logout(); refreshAuth(); showUserMenu(false); } } }));
 }
 
 // CSV import/export handlers
