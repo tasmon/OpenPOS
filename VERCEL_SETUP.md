@@ -16,12 +16,13 @@ GitHub pushes to `main` continue to deploy through the existing Vercel integrati
 
 ## Check that it works
 
-1. Open the production site in a private/incognito browser window.
-2. Create an account with an email address and a password of at least 12 characters. **No email is sent, and OpenPOS does not verify that you own the address.**
-3. Save the eight recovery codes shown after registration. They are displayed only once. Anyone with one can reset that account's password.
-4. Create a business and first store, add a product, then refresh to confirm the data persists.
-5. Add a second store and switch locations. Each store has separate POS records.
-6. To invite team members, create a link under **Team & roles** and send it to them yourself. The link expires after seven days; OpenPOS does not email it.
+1. Open `https://pos.linkcore.xyz/api/health`. It should return JSON with `"ok": true`. If Vercel says the page could not be found, API functions are not being deployed for the project; check that the Vercel project is connected to this repository and that its Root Directory is the repository root.
+2. Open the production site in a private/incognito browser window.
+3. Create an account with an email address and a password of at least 12 characters. **No email is sent, and OpenPOS does not verify that you own the address.**
+4. Save the eight recovery codes shown after registration. They are displayed only once. Anyone with one can reset that account's password.
+5. Create a business and first store, add a product, then refresh to confirm the data persists.
+6. Add a second store and switch locations. Each store has separate POS records.
+7. To invite team members, create a link under **Team & roles** and send it to them yourself. The link expires after seven days; OpenPOS does not email it.
 
 ## Recovering an account
 
