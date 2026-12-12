@@ -8,6 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'cloud.js'), 'utf8');
 
 function createCloudModule() {
   const calls = [];
+  let signupError = null;
   let activeUser = { id: 'user-id', email: 'owner@example.com' };
   let workspace = {
     workspace: { id: 'business-id', name: 'Northstar Market' },
@@ -39,6 +40,7 @@ function createCloudModule() {
       return response({ user: activeUser });
     }
     if (url === '/api/auth/signup') {
+      if (signupError) return response({ error: signupError }, 503);
       activeUser = { id: 'new-user', email: body.email };
       return response({ user: activeUser, recoveryCodes: ['once-only-code'] }, 201);
     }
@@ -71,7 +73,11 @@ function createCloudModule() {
     URLSearchParams
   };
   vm.runInNewContext(source, context);
-  return { cloud: context.window.OpenPOSCloud, calls };
+  return {
+    cloud: context.window.OpenPOSCloud,
+    calls,
+    setSignupError(error) { signupError = error; }
+  };
 }
 
 function response(data, status = 200) {
@@ -99,4 +105,14 @@ test('signup returns one-time recovery codes and password reset uses them withou
   await cloud.resetPassword('new@example.com', 'once-only-code', 'a different long password');
   assert.equal(cloud.currentUser(), null);
   assert.ok(calls.some(call => call.url === '/api/auth/recover'));
+});
+
+test('signup reports structured API errors without rendering object coercion text', async () => {
+  const { cloud, setSignupError } = createCloudModule();
+  setSignupError({ message: 'Neon connection is not configured', code: 'DATABASE_UNAVAILABLE' });
+
+  await assert.rejects(
+    () => cloud.signUp('new@example.com', 'a sufficiently long password'),
+    error => error.message === 'Neon connection is not configured'
+  );
 });

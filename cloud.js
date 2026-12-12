@@ -8,6 +8,19 @@
   let initError = null;
   const storeKey = 'openpos.activeStore';
 
+  function errorMessage(error, fallback) {
+    if (typeof error === 'string' && error.trim()) return error;
+    if (error && typeof error === 'object') {
+      if (typeof error.message === 'string' && error.message.trim()) return error.message;
+      if (typeof error.error === 'string' && error.error.trim()) return error.error;
+      try {
+        const serialized = JSON.stringify(error);
+        if (serialized && serialized !== '{}') return serialized;
+      } catch { /* Use the request status when the error is not serializable. */ }
+    }
+    return fallback;
+  }
+
   function clearWorkspace() {
     business = null;
     membership = null;
@@ -30,7 +43,9 @@
       body: body === undefined ? undefined : JSON.stringify(body)
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+    if (!response.ok) {
+      throw new Error(errorMessage(result.error, `Request failed (${response.status})`));
+    }
     return result;
   }
 
