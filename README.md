@@ -1,49 +1,73 @@
-# OpenPOS 🩵
+# OpenPOS
 
-OpenPOS is a free, open source Point-of-Sale (POS) web application you can run from a folder or host on Web server. It works offline, supports multiple users and roles, receipts and reports, barcode scanning, and persistent disk backups so your data survives clearing browser storage.
+[![Desktop releases](https://github.com/tasmon/OpenPOS/actions/workflows/release.yml/badge.svg)](https://github.com/tasmon/OpenPOS/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/tasmon/OpenPOS)](https://github.com/tasmon/OpenPOS/releases/latest)
+[![License](https://img.shields.io/github/license/tasmon/OpenPOS)](LICENSE)
 
->
-<img width="1919" height="1004" alt="image" src="https://github.com/user-attachments/assets/f2fa62c2-616d-4196-a21a-ad5f9ae65b5c" />
+OpenPOS is a free point-of-sale app for the web and offline desktop use. Manage products, customers, sales, receipts, and reports. The browser app at [pos.linkcore.xyz](https://pos.linkcore.xyz) uses email accounts and cloud sync; Windows and Linux builds work offline with local accounts.
 
->
-<img width="1920" height="1000" alt="image" src="https://github.com/user-attachments/assets/41a1f428-92a5-4724-b54e-4e400d223d03" />
+## Get OpenPOS
 
->
-<img width="1920" height="1000" alt="image" src="https://github.com/user-attachments/assets/66dd01f2-aa4c-4339-b332-fef50de40a5a" />
+- [OpenPOS for Windows](https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS-Setup.exe)
+- [OpenPOS for Linux (AppImage)](https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS.AppImage)
+- [All releases and Linux `.deb` packages](https://github.com/tasmon/OpenPOS/releases/latest)
+- [Use the web app](https://pos.linkcore.xyz)
 
+The desktop app stores data locally in its application profile and does not require an online account. Export a backup from Settings to move data between devices or keep an independent copy.
 
-## Auto save (Enable persistent save) ⚠️
-The auto-save function is optimized and designed for local/offline environments.
-Do not enable `Auto Save` when running this from the web server.
-While it may encounter errors when hosted on a live web server, you can always manually manage your data via the following options:
-- Save AppData to file (AppData.json)
-- Load AppData from AppData file
+## Web deployment
 
-## Key features
-- Zero-build: run by opening index.html (or host on GitHub Pages)
-- Offline-first: service worker and PWA install support
-- Local storage (IndexedDB) with optional AppData.json disk backup for file:// runs
-- Multi-user accounts with roles (Admin, Manager, Cashier) and security-question password recovery
-- Products, categories, customers, cart/checkout, sales recording and printable receipts
-- Live camera barcode scanning (where supported) and CSV import/export for products/customers
-- Sales & Reports with CSV (Excel) and PDF export
-- Theme, language and currency selection
+The web app is a static Vercel deployment with a small `/api/config` function. Configure these Vercel environment variables for **Production** (and Preview if needed):
 
-## Quick start
-1. Download `OpenPOS App V3.0.0.zip` file or clone the repository and extract the files to a folder. 
-2. Open `index.html` in a modern browser (Chrome/Edge recommended for full features).
-3. On first run create an Admin account. The app will guide you through setup.
-4. To make backups that survive clearing browser data: use Settings → Choose AppData file (or Export Backup). On file:// runs the app will try to load `AppData.json` from the same folder automatically.
-5. To install the app on your device, host the folder on Web Server or use the browser "Install" prompt when available.
+- `SUPABASE_URL`: the Supabase project URL
+- `SUPABASE_ANON_KEY`: the Supabase publishable/anon key
 
-## Backups & persistence
-- The app stores data in your browser (IndexedDB). If you clear browser data you can restore from an exported backup or an AppData.json file saved to disk.
-- For strong persistence on local file runs (file://), place an `AppData.json` file in the same folder or use Settings → Choose AppData file to save to disk.
+The anon key is public by design. **Never** put a Supabase `service_role` key in Vercel client configuration or this repository.
 
-## Privacy & Security
-All data remains on your device. Passwords and security answers are hashed using the Web Crypto API before storage. Encrypted backups (AES-GCM) are supported when exporting.
+In Supabase:
+
+1. Run [`supabase/schema.sql`](supabase/schema.sql) in the SQL Editor.
+2. Enable email/password authentication and set the Site URL to `https://pos.linkcore.xyz`.
+3. Add `https://pos.linkcore.xyz/**` to the allowed redirect URLs. Configure email confirmation and password recovery templates as desired.
+4. Set the two Vercel environment variables above, then redeploy.
+
+Each account's data is stored in `openpos_records`; row-level security restricts access to the authenticated account owner. Web data syncs as changes are made. Web accounts are managed by Supabase email authentication and are separate from the local desktop accounts.
+
+To move data from an older browser-only installation, export its JSON backup before updating, then sign in to the new web app and import that backup.
+
+## Run and build the desktop app
+
+Requirements: Node.js 22 or newer and npm.
+
+```sh
+npm ci
+npm start
+```
+
+Build locally:
+
+```sh
+npm run dist:win
+npm run dist:linux
+```
+
+Pushing a version tag such as `v3.1.0` runs the GitHub Actions release workflow. It builds a Windows x64 installer, a Linux x64 AppImage, and a Linux x64 `.deb`, then attaches them to a GitHub Release. The hosted app page links to the latest release downloads.
+
+## Backups and data
+
+- **Web:** the signed-in account automatically syncs its POS data to Supabase. Use Settings → Export Backup for a portable copy; encrypted JSON backups are supported.
+- **Windows/Linux:** IndexedDB saves automatically in the app's local profile. No sign-in or network is required. Use Settings → Export Backup for a portable copy.
+- Import Backup restores a JSON export. Keep backups secure; they may contain sales, customer, product, and local account information.
+
+## Features
+
+- Products, categories, customers, sales, checkout, and printable receipts
+- Admin, manager, and cashier roles in offline desktop mode
+- CSV product/customer import and export; sales reports with CSV/PDF export
+- Theme, language, and currency settings
+- IndexedDB local persistence, manual JSON backup, and optional encrypted backups
+- Installable PWA support on compatible browsers
 
 ## License
-OpenPOS is released under the GNU General Public License v3.0 (GPL-3.0).
 
-If you found OpenPOS useful or want to contribute, open an issue or pull request on the repository. Enjoy!
+OpenPOS is released under the GNU General Public License v3.0. See [LICENSE](LICENSE).

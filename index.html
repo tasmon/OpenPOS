@@ -44,7 +44,12 @@
     <section id="welcome" class="page center">
       <div class="card">
         <h2>Welcome to OpenPOS</h2>
-        <p>OpenPOS is a free Open Source POS Software.</p>
+        <p>OpenPOS is a free, offline-capable point-of-sale app.</p>
+        <p class="download-links">
+          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS-Setup.exe">Download for Windows</a>
+          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS.AppImage">Download for Linux (AppImage)</a>
+          <a href="https://github.com/tasmon/OpenPOS/releases/latest">Other Linux package</a>
+        </p>
         <div class="actions">
           <button id="start-setup">Get Started</button>
           <button id="learn-more">Learn More</button>
@@ -58,14 +63,19 @@
       <div class="card">
         <h2 id="auth-title">Login</h2>
         <form id="login-form">
-          <input name="username" placeholder="Username" required>
-          <input name="password" placeholder="Password" type="password" required>
+          <input name="username" placeholder="Username" type="text" required>
+          <input name="password" placeholder="Password" type="password" autocomplete="current-password" required>
           <div class="row gap">
             <button type="submit">Login</button>
             <button type="button" id="show-create">Create account</button>
           </div>
         </form>
         <div class="muted">Forgot password? <button id="forgot-pw">Reset</button></div>
+        <p id="auth-error" class="muted" role="status" aria-live="polite"></p>
+        <p class="download-links">
+          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS-Setup.exe">Windows app</a>
+          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS.AppImage">Linux app</a>
+        </p>
       </div>
     </section>
 
@@ -86,6 +96,16 @@
             <input name="a3" placeholder="Answer 3" required>
           </div>
           <div class="row gap"><button type="submit">Create Account</button><button type="button" id="cancel-create">Cancel</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="password-reset" class="page center" style="display:none">
+      <div class="card">
+        <h2>Choose a new password</h2>
+        <form id="password-reset-form">
+          <input name="password" type="password" autocomplete="new-password" placeholder="New password" minlength="8" required>
+          <button type="submit">Update password</button>
         </form>
       </div>
     </section>
@@ -236,15 +256,7 @@
           <option value="CHF">CHF (CHF)</option>
         </select></label>
       <label>Tax rate (VAT %) : <input id="tax-rate" type="number" min="0" max="100" step="0.01" value="0" style="width:80px"></label>
-      <div class="autosave-row">
-        <label class="autosave-label">Auto Save: <input type="checkbox" id="autosave-enable"></label>
-        <label class="autosave-note">Enable persistent save — Interval (minutes): <input id="autosave-interval" type="number" min="1" value="10" style="width:80px"></label>
-      </div>
-      <div>
-        <button id="save-appdata">Save AppData to file (AppData.json)</button>
-        <button id="load-appdata">Load AppData from AppData file</button>
-        <button id="choose-appdata">Choose AppData file (for autosave)</button>
-      </div>
+      <p id="storage-mode-note" class="muted">Data is saved automatically in this app. Use backups to move or protect your data.</p>
       <h3>Business / Receipt</h3>
       <label>Business name: <input id="biz-name" placeholder="Business name"></label>
       <label>Email: <input id="biz-email" placeholder="email@example.com" type="email"></label>
@@ -269,8 +281,7 @@
         <p>OpenPOS is a lightweight offline POS. This manual covers setup, day-to-day operations, backups, recovery, and troubleshooting.</p>
         <h3>Setup</h3>
         <ol>
-          <li>Open index.html in a modern browser (Chrome, Edge, Firefox). For installable app, host the folder on GitHub Pages so the PWA prompt appears.</li>
-          <li>Click "Get Started" and create the first Admin account. Provide answers to three security questions — these are used for password reset.</li>
+          <li>On the website, create an account with your email and confirm the address. On the Windows/Linux app, create a local account to get started offline.</li>
           <li>Open Settings to choose Theme, Language, and Currency. These settings persist across sessions.</li>
         </ol>
         <h3>Users & Roles</h3>
@@ -287,16 +298,16 @@
         <ol>
           <li>Search or tap a product to add to cart.</li>
           <li>Update quantities using the cart controls, then Complete Sale to record the transaction.</li>
-          <li>Sales are stored locally in IndexedDB and included in backups.</li>
+          <li>Sales are saved automatically and included in backups.</li>
         </ol>
         <h3>Backups & Recovery</h3>
         <p>Use Settings → Export Backup to download a JSON backup. Export can be encrypted with a password. To restore, use Import Backup and provide the password if encrypted.</p>
-        <p>For password recovery, export the Recovery File from Settings and keep it secure. The in-app reset requires answering at least two of the three security questions set at account creation.</p>
+        <p>Website accounts use email password reset. Desktop accounts use local security questions.</p>
         <h3>PWA & Install</h3>
         <p>When run from GitHub Pages the browser will offer to install the app. Installing gives a standalone window and better offline caching.</p>
         <h3>Troubleshooting</h3>
         <ul>
-          <li>If data disappears after clearing browser storage, restore from your exported backup or recovery file. For stronger persistence, use Settings → Save backup to file (persistent) which writes the database JSON to a file on your disk. That file remains even if the browser clears site data.</li>
+          <li>Website data syncs to your signed-in account. Desktop data stays on that computer; export a backup regularly to move or protect it.</li>
           <li>If the service worker blocks updates, open DevTools → Application → Service Workers and unregister, then reload.</li>
           <li>If camera scanning fails, ensure the page is served over HTTPS (or localhost) and the browser has camera permission.</li>
         </ul>
@@ -309,7 +320,7 @@
       <p>OpenPOS - free Open Source Point of Sale software</p>
       <p>Developed by: <strong>Tasmon Islam</strong></p>
       <p>Email: <strong>tasmon@outlook.com</strong></p>
-      <p>Version: <strong>3.0.0</strong></p>
+      <p>Version: <strong>3.1.0</strong></p>
       <h3>Technologies used</h3>
       <ul>
         <li>Vanilla HTML/CSS/JavaScript (zero-build)</li>
@@ -327,6 +338,7 @@
     <button id="modal-close">Close</button>
   </div>
 
+  <script src="cloud.js"></script>
   <script src="db.js"></script>
   <script src="auth.js"></script>
   <script src="app.js"></script>
