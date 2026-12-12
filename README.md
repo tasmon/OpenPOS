@@ -33,7 +33,7 @@ Create an account using an email address as your login name—OpenPOS does not s
 - One-time recovery codes for password resets; keep them secure
 - Sales reports and CSV/PDF export
 - Product and customer CSV import/export
-- Theme, language, and currency settings
+- Theme and language settings, with built-in or custom currency codes and symbols
 - Portable JSON backups with optional encryption
 
 ## License

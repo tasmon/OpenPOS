@@ -40,8 +40,22 @@
   const nav = document.getElementById('main-nav'); const loginBtn = document.getElementById('login-btn'); const currentUserSpan = document.getElementById('current-user'); const userAreaEl = document.getElementById('user-area');
 
 // Utility to format currency according to setting
-async function formatMoney(value){ const curr = await OpenPOSDB.getSetting('currency') || 'USD'; const lang = await OpenPOSDB.getSetting('language') || navigator.language || 'en-US'; try{ const nf = new Intl.NumberFormat(lang, {style:'currency', currency: curr}); return nf.format(Number(value)); }catch(e){ // fallback
-    const map = {USD:'$',EUR:'€',BDT:'৳'}; const sym = map[curr]||curr; return sym + parseFloat(value).toFixed(2); } }
+async function formatMoney(value){
+  const curr=await OpenPOSDB.getSetting('currency')||'USD';
+  const lang=await OpenPOSDB.getSetting('language')||navigator.language||'en-US';
+  if(curr==='CUSTOM'){
+    const symbol=await OpenPOSDB.getSetting('currency.customSymbol')||await OpenPOSDB.getSetting('currency.customCode')||'¤';
+    let amount;
+    try{ amount=new Intl.NumberFormat(lang,{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(value)); }
+    catch{ amount=Number(value).toFixed(2); }
+    return `${symbol}${amount}`;
+  }
+  try{ return new Intl.NumberFormat(lang,{style:'currency',currency:curr}).format(Number(value)); }
+  catch{
+    const map={USD:'$',EUR:'€',BDT:'৳'};
+    return `${map[curr]||curr}${Number(value).toFixed(2)}`;
+  }
+}
 function escapeHtml(value){ return String(value ?? '').replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])); }
 
 // Initial UI state: show welcome. After Start -> check users count
@@ -1699,7 +1713,29 @@ async function applyLanguage(lang){
   }catch(e){ console.error('applyLanguage failed', e); }
  }
 
-async function loadSettings(){ const theme = await OpenPOSDB.getSetting('theme')||'light'; const lang = await OpenPOSDB.getSetting('language')||'en'; const currency = await OpenPOSDB.getSetting('currency')||'USD'; document.documentElement.setAttribute('data-theme', theme); themeSelect.value=theme; langSelect.value=lang; currencySelect.value=currency; await applyLanguage(lang);
+function updateCustomCurrencyOption(code,symbol){
+  const option=currencySelect.querySelector('option[value="CUSTOM"]');
+  if(option) option.textContent=code&&symbol?`${code} (${symbol})`:'Add custom currency…';
+}
+
+async function loadSettings(){
+  const theme=await OpenPOSDB.getSetting('theme')||'light';
+  const lang=await OpenPOSDB.getSetting('language')||'en';
+  const currency=await OpenPOSDB.getSetting('currency')||'USD';
+  const customCode=await OpenPOSDB.getSetting('currency.customCode')||'';
+  const customSymbol=await OpenPOSDB.getSetting('currency.customSymbol')||'';
+  document.documentElement.setAttribute('data-theme',theme);
+  themeSelect.value=theme;
+  langSelect.value=lang;
+  currencySelect.value=currency;
+  themeSelect.dataset.savedValue=theme;
+  langSelect.dataset.savedValue=lang;
+  currencySelect.dataset.savedValue=currency;
+  updateCustomCurrencyOption(customCode,customSymbol);
+  document.getElementById('custom-currency-code').value=customCode;
+  document.getElementById('custom-currency-symbol').value=customSymbol;
+  document.getElementById('custom-currency-form').hidden=currency!=='CUSTOM';
+  await applyLanguage(lang);
   // tax rate setting
   const taxRateEl = document.getElementById('tax-rate'); const taxSetting = await OpenPOSDB.getSetting('tax.rate'); if(taxRateEl) taxRateEl.value = taxSetting || 0; if(taxRateEl && !taxRateEl.dataset.listenerAttached){ taxRateEl.dataset.listenerAttached='true'; taxRateEl.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('tax.rate', taxRateEl.value); renderCart(); }); }
   // load business settings into inputs if present
@@ -1732,9 +1768,75 @@ storeForm.addEventListener('submit',async e=>{
     alert('Store added');
   }catch(err){ alert('Could not add store: '+(err.message||err)); }
 });
-themeSelect.addEventListener('change', async ()=>{ const v=themeSelect.value; document.documentElement.setAttribute('data-theme', v); await OpenPOSDB.setSetting('theme',v); });
-langSelect.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('language',langSelect.value); await applyLanguage(langSelect.value); });
-currencySelect.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('currency',currencySelect.value); renderProducts(); renderCart(); });
+async function saveSelectSetting(select,key){
+ const previous=select.dataset.savedValue||select.value;
+ try{
+   await OpenPOSDB.setSetting(key,select.value);
+   select.dataset.savedValue=select.value;
+   return true;
+ }catch(error){
+   select.value=previous;
+   alert(`Could not save setting: ${error.message||error}`);
+   return false;
+ }
+}
+
+themeSelect.addEventListener('change',async ()=>{
+ if(await saveSelectSetting(themeSelect,'theme')) document.documentElement.setAttribute('data-theme',themeSelect.value);
+});
+langSelect.addEventListener('change',async ()=>{
+ if(await saveSelectSetting(langSelect,'language')) await applyLanguage(langSelect.value);
+});
+currencySelect.addEventListener('change',async ()=>{
+ if(currencySelect.value==='CUSTOM'){
+   const form=document.getElementById('custom-currency-form');
+   form.hidden=false;
+   document.getElementById('custom-currency-code').focus();
+   return;
+ }
+ if(await saveSelectSetting(currencySelect,'currency')){
+   document.getElementById('custom-currency-form').hidden=true;
+   await renderProducts();
+   await renderCart();
+ }
+});
+
+document.getElementById('custom-currency-form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const codeInput=document.getElementById('custom-currency-code');
+ const symbolInput=document.getElementById('custom-currency-symbol');
+ const code=codeInput.value.trim();
+ const symbol=symbolInput.value.trim();
+ if(!code||code.length>30||/[\u0000-\u001f\u007f]/.test(code)){
+   codeInput.setCustomValidity('Enter a currency name or code up to 30 characters.');
+   codeInput.reportValidity();
+   return;
+ }
+ codeInput.setCustomValidity('');
+ if(!symbol){
+   symbolInput.reportValidity();
+   return;
+ }
+ try{
+   await OpenPOSDB.setSetting('currency.customCode',code);
+   await OpenPOSDB.setSetting('currency.customSymbol',symbol);
+   await OpenPOSDB.setSetting('currency','CUSTOM');
+ }catch(error){
+   alert(`Could not save custom currency: ${error.message||error}`);
+   return;
+ }
+ updateCustomCurrencyOption(code,symbol);
+ currencySelect.value='CUSTOM';
+ currencySelect.dataset.savedValue='CUSTOM';
+ document.getElementById('custom-currency-form').hidden=true;
+ try{
+   await renderProducts();
+   await renderCart();
+ }catch(error){
+   console.error('Custom currency saved, but amounts could not refresh:',error);
+   alert(`Currency saved, but amounts could not refresh: ${error.message||error}`);
+ }
+});
 if(!OpenPOSCloud.enabled) await loadSettings();
 // re-render cart when discount input changes
 const cartDiscountElInit = document.getElementById('cart-discount'); if(cartDiscountElInit){ cartDiscountElInit.addEventListener('input', ()=>{ renderCart(); }); }
@@ -1819,9 +1921,22 @@ async function startLiveScanner(){ const modal = document.getElementById('modal'
 function stopLiveScanner(){ if(liveInterval) clearInterval(liveInterval); if(liveStream){ liveStream.getTracks().forEach(t=>t.stop()); liveStream=null; } }
 
 // Receipt printing with business info and logo
-async function printReceipt(sale, opts={downloadPDF:false},targetWindow=null){ const biz = {name:await OpenPOSDB.getSetting('biz.name')||'', email:await OpenPOSDB.getSetting('biz.email')||'', phone:await OpenPOSDB.getSetting('biz.phone')||'', address:await OpenPOSDB.getSetting('biz.address')||'', logo:await OpenPOSDB.getSetting('biz.logo')||''}; const items = sale.items || []; let html = `<html><head><meta charset="utf-8"><title>Receipt</title><style>body{font-family:Arial;padding:20px}header{display:flex;align-items:center;gap:12px}header img{max-width:80px;max-height:80px;border-radius:8px}h2{text-align:left;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:left}tfoot td{font-weight:700}</style></head><body>`;
+async function printReceipt(sale, opts={downloadPDF:false},targetWindow=null){
+  const biz={name:await OpenPOSDB.getSetting('biz.name')||'',email:await OpenPOSDB.getSetting('biz.email')||'',phone:await OpenPOSDB.getSetting('biz.phone')||'',address:await OpenPOSDB.getSetting('biz.address')||'',logo:await OpenPOSDB.getSetting('biz.logo')||''};
+  const items=sale.items||[];
+  const itemPrices=await Promise.all(items.map(item=>formatMoney(item.price)));
+  const subtotal=sale.subtotal??items.reduce((sum,item)=>sum+item.price*item.qty,0);
+  const amounts={
+    subtotal:await formatMoney(subtotal),
+    discount:await formatMoney(sale.discountAmount??0),
+    tax:await formatMoney(sale.taxAmount??0),
+    total:await formatMoney(sale.total??subtotal)
+  };
+  let html=`<html><head><meta charset="utf-8"><title>Receipt</title><style>body{font-family:Arial;padding:20px}header{display:flex;align-items:center;gap:12px}header img{max-width:80px;max-height:80px;border-radius:8px}h2{text-align:left;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:left}tfoot td{font-weight:700}</style></head><body>`;
   html += `<header>${biz.logo?'<img src="'+escapeHtml(biz.logo)+'">':''}<div><h2>${escapeHtml(biz.name||'OpenPOS')}</h2><div>${escapeHtml(biz.address)}</div><div>${escapeHtml(biz.phone)} ${biz.email?'- '+escapeHtml(biz.email):''}</div></div></header>`;
-  html += `<div style="margin-top:12px">Time: ${escapeHtml(sale.at||new Date().toISOString())}</div><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th></tr></thead><tbody>`; for(const it of items) html += `<tr><td>${escapeHtml(it.name)}</td><td>${escapeHtml(it.qty)}</td><td>${escapeHtml(it.price)}</td></tr>`; html += `</tbody><tfoot><tr><td></td><td>Subtotal</td><td>${escapeHtml((sale.subtotal !== undefined) ? sale.subtotal : (items.reduce((s,i)=>s + (i.price*i.qty),0)).toFixed(2))}</td></tr><tr><td></td><td>Discount</td><td>${escapeHtml((sale.discountAmount !== undefined) ? sale.discountAmount : (0).toFixed(2))}</td></tr><tr><td></td><td>Tax</td><td>${escapeHtml((sale.taxAmount !== undefined) ? sale.taxAmount : (0).toFixed(2))}</td></tr><tr><td></td><td>Total</td><td>${escapeHtml(sale.total)}</td></tr></tfoot></table></body></html>`;
+  html+=`<div style="margin-top:12px">Time: ${escapeHtml(sale.at||new Date().toISOString())}</div><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th></tr></thead><tbody>`;
+  for(const [index,item] of items.entries()) html+=`<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.qty)}</td><td>${escapeHtml(itemPrices[index])}</td></tr>`;
+  html+=`</tbody><tfoot><tr><td></td><td>Subtotal</td><td>${escapeHtml(amounts.subtotal)}</td></tr><tr><td></td><td>Discount</td><td>${escapeHtml(amounts.discount)}</td></tr><tr><td></td><td>Tax</td><td>${escapeHtml(amounts.tax)}</td></tr><tr><td></td><td>Total</td><td>${escapeHtml(amounts.total)}</td></tr></tfoot></table></body></html>`;
   const w=targetWindow||window.open('','_blank'); if(!w) return false; w.document.write(html); w.document.close(); if(opts.downloadPDF){ // guide user to save as PDF
     setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },200); } else { setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },200); }
   return true;
@@ -1893,7 +2008,7 @@ async function generateReport(){
     for(const value of [
       new Date(sale.at).toLocaleString(),
       (sale.items||[]).map(item=>`${item.name} x${item.qty}`).join(', '),
-      sale.total
+      await formatMoney(sale.total)
     ]){
       const cell=document.createElement('td');
       cell.textContent=String(value??'');
@@ -1909,7 +2024,7 @@ async function generateReport(){
   label.style.textAlign='right';
   label.style.fontWeight='700';
   const amount=document.createElement('td');
-  amount.textContent=total.toFixed(2);
+  amount.textContent=await formatMoney(total);
   amount.style.fontWeight='700';
   footerRow.append(label,amount);
   footer.appendChild(footerRow);
@@ -1923,7 +2038,19 @@ document.getElementById('generate-report').addEventListener('click', async ()=>{
 
 document.getElementById('export-report-csv').addEventListener('click', async ()=>{ const {rows,total} = await generateReport(); const lines = ['date,items,total', ...rows.map(r=>`${new Date(r.at).toISOString()},"${(r.items||[]).map(i=>i.name+' x'+i.qty).join('; ')}",${r.total}`)]; const blob = new Blob([lines.join('\n')],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='sales-report.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),3000); });
 
-document.getElementById('export-report-pdf').addEventListener('click', async ()=>{ const {rows,total} = await generateReport(); let html = `<html><head><meta charset="utf-8"><title>Sales Report</title><style>body{font-family:Arial;padding:12px}table{width:100%;border-collapse:collapse}td,th{padding:6px;border:1px solid #ccc}</style></head><body><h2>Sales Report</h2><table><thead><tr><th>Date</th><th>Items</th><th>Total</th></tr></thead><tbody>`; for(const r of rows){ html += `<tr><td>${escapeHtml(new Date(r.at).toLocaleString())}</td><td>${(r.items||[]).map(i=>`${escapeHtml(i.name)} x${escapeHtml(i.qty)}`).join(', ')}</td><td>${escapeHtml(r.total)}</td></tr>`; } html += `</tbody><tfoot><tr><td colspan="2" style="text-align:right;font-weight:700">Grand total</td><td style="font-weight:700">${total.toFixed(2)}</td></tr></tfoot></table></body></html>`; const w = window.open('','_blank'); w.document.write(html); w.document.close(); setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },200); });
+document.getElementById('export-report-pdf').addEventListener('click',async ()=>{
+  const {rows,total}=await generateReport();
+  let html=`<html><head><meta charset="utf-8"><title>Sales Report</title><style>body{font-family:Arial;padding:12px}table{width:100%;border-collapse:collapse}td,th{padding:6px;border:1px solid #ccc}</style></head><body><h2>Sales Report</h2><table><thead><tr><th>Date</th><th>Items</th><th>Total</th></tr></thead><tbody>`;
+  for(const row of rows){
+    html+=`<tr><td>${escapeHtml(new Date(row.at).toLocaleString())}</td><td>${(row.items||[]).map(item=>`${escapeHtml(item.name)} x${escapeHtml(item.qty)}`).join(', ')}</td><td>${escapeHtml(await formatMoney(row.total))}</td></tr>`;
+  }
+  html+=`</tbody><tfoot><tr><td colspan="2" style="text-align:right;font-weight:700">Grand total</td><td style="font-weight:700">${escapeHtml(await formatMoney(total))}</td></tr></tfoot></table></body></html>`;
+  const w=window.open('','_blank');
+  if(!w){ alert('Allow popups to export the report.'); return; }
+  w.document.write(html);
+  w.document.close();
+  setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },200);
+});
 
 if(OpenPOSCloud.enabled && !OpenPOSCloud.getError()){
   if(OpenPOSCloud.currentUser()){

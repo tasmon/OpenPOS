@@ -298,7 +298,14 @@
           <option value="DKK">DKK (kr)</option>
           <option value="PLN">PLN (zł)</option>
           <option value="CHF">CHF (CHF)</option>
+          <option value="CUSTOM">Add custom currency…</option>
         </select></label>
+      <form id="custom-currency-form" hidden>
+        <label>Currency name or code: <input id="custom-currency-code" required maxlength="30" autocomplete="off"></label>
+        <label>Symbol: <input id="custom-currency-symbol" required maxlength="20" autocomplete="off"></label>
+        <button type="submit">Use custom currency</button>
+        <p class="muted">The symbol will appear before amounts.</p>
+      </form>
       <label>Tax rate (VAT %) : <input id="tax-rate" type="number" min="0" max="100" step="0.01" value="0" style="width:80px"></label>
       <p id="storage-mode-note" class="muted">Data is saved automatically in this app. Use backups to move or protect your data.</p>
       <section id="stores-panel" class="settings-panel" hidden>
@@ -336,7 +343,7 @@
         <h3>Setup</h3>
         <ol>
           <li>On the website, create an account with your email address and save the recovery codes shown once, then create a business and first store. OpenPOS does not send emails or verify the address. Windows/Linux desktop apps use local accounts and work offline.</li>
-          <li>Open Settings to choose Theme, Language, and Currency. These settings persist across sessions.</li>
+          <li>Open Settings to choose Theme and Language. Choose a listed currency or add a custom currency code and symbol; the symbol appears before amounts. These settings persist across sessions.</li>
         </ol>
         <h3>Users & Roles</h3>
         <p>Owners and admins invite staff by email from Team & roles. Each person has a separate account; managers, cashiers, admins, and owners have distinct permissions. Owners and admins can add store locations in Settings.</p>
