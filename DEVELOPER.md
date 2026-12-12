@@ -1,6 +1,6 @@
 # OpenPOS developer guide
 
-This document covers working with the OpenPOS source code. For a Supabase project owner setting up the hosted website, use [SUPABASE_SETUP.md](SUPABASE_SETUP.md). For product features and download links, see [README.md](README.md).
+This guide covers working with the OpenPOS source. For the visitor-facing product guide, see [README.md](README.md). For connecting the production database, see [VERCEL_SETUP.md](VERCEL_SETUP.md).
 
 ## Requirements
 
@@ -8,7 +8,7 @@ This document covers working with the OpenPOS source code. For a Supabase projec
 - npm
 - Git
 
-## Get the source and run the offline desktop app
+## Run the offline desktop app
 
 ```sh
 git clone https://github.com/tasmon/OpenPOS.git
@@ -17,64 +17,52 @@ npm ci
 npm start
 ```
 
-`npm start` launches the Electron desktop app. The desktop app uses local accounts and stores its data on the device; it does not need Supabase credentials.
+The Electron app uses local accounts and local persistence. It does not need Vercel or a cloud database.
 
-## Run the tests
+## Tests and desktop builds
 
 ```sh
 npm test
-```
-
-The tests cover web cloud-data scoping and workspace/store context. For changes to the browser UI, also run the app in a browser and check the relevant sign-in or checkout flow.
-
-## Build desktop packages
-
-```sh
 npm run dist:win
 npm run dist:linux
 ```
 
-The Windows command builds the x64 installer. The Linux command builds the x64 AppImage and Debian package. Outputs are written to `dist/`.
+Build outputs go to `dist/`. The desktop release workflow builds Windows and Linux packages when a `v*` version tag is pushed.
 
-## Web app and Supabase
+## Web API and database
 
-The app is a vanilla HTML/CSS/JavaScript project. Browser mode is selected for HTTP(S) URLs; it loads cloud configuration from `/api/config` and stores business data in Supabase. It does not open browser IndexedDB. Desktop mode is selected for Electron's `file://` URL and uses local persistence.
+Browser mode is selected for HTTP(S) URLs and calls the same-origin Vercel API under `/api/`. The API uses the Neon serverless Postgres driver and reads `DATABASE_URL` or `POSTGRES_URL` from its server environment. It creates the initial database schema automatically. Never send the database connection string to the browser.
 
-For a complete Supabase project, email provider, redirect URL, and Vercel environment variable walkthrough, follow [SUPABASE_SETUP.md](SUPABASE_SETUP.md). The web client requires these Vercel environment variables:
+Authentication is implemented by OpenPOS: passwords are scrypt-hashed, sessions use random opaque tokens stored as hashes in the database, and the browser receives an HttpOnly, Secure, SameSite cookie. Recovery codes are generated once at signup, stored as hashes, and consumed once during recovery. No email is delivered or verified; email addresses are account identifiers only.
 
-- `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
+The API enforces workspace, store, and role scopes for POS records. Keep authorization checks server-side; hiding a page or button is not a security boundary. Do not expose password hashes, session tokens, or recovery-code hashes in API responses or logs.
 
-Never put the Supabase `service_role` key in client code or Vercel variables returned to the browser. The SQL schema and database row-level-security policies are in [`supabase/schema.sql`](supabase/schema.sql).
-
-For local browser development, the `/api/config` endpoint must be served by a Vercel-compatible environment with those variables set. Opening the static files directly does not provide that API endpoint.
+For production database provisioning and account/data migration notes, see [VERCEL_SETUP.md](VERCEL_SETUP.md).
 
 ## Project map
 
 - `index.html`, `styles.css`, `app.js`: interface and app behavior
-- `auth.js`, `cloud.js`: local authentication and Supabase web authentication/workspaces
-- `db.js`: local IndexedDB and cloud record persistence adapters
-- `api/config.js`: returns the Supabase URL and public anon key to the web client
-- `supabase/schema.sql`: schema, migration, membership functions, and row-level-security policies
+- `auth.js`, `cloud.js`: desktop auth adapter and web API client
+- `db.js`: local IndexedDB and web API persistence adapters
+- `api/[...route].js`: Vercel API routes for auth, workspace, team, invitations, and POS records
+- `lib/server/auth.js`: password hashing, session cookies, recovery codes, and rate limits
+- `lib/server/database.js`: Neon database connection and automatic schema creation
 - `desktop/main.cjs`: Electron desktop entry point
-- `.github/workflows/release.yml`: builds and publishes Windows/Linux release assets
+- `.github/workflows/release.yml`: desktop package build and GitHub release workflow
 - `test/`: Node.js tests
 
-## Publishing desktop releases
+## Local web API testing
 
-The release workflow runs when a version tag matching `v*` is pushed. Update the version in `package.json` and `package-lock.json`, run tests and the relevant package build, then create and push a matching tag:
+The API requires a PostgreSQL connection. Use a disposable development Neon database and provide its connection string locally as `DATABASE_URL` (or `POSTGRES_URL`) when running the Vercel development server. Never use production credentials in local tests or commit credentials to Git.
 
 ```sh
-git tag -a vX.Y.Z -m "OpenPOS vX.Y.Z"
-git push origin vX.Y.Z
+npx vercel dev
 ```
 
-GitHub Actions builds Windows and Linux packages and attaches them to a GitHub Release. Production website deployments are handled by the repository's GitHub-to-Vercel integration when changes reach `main`.
+## Contributions
 
-## Contribution checklist
-
-- Keep changes focused and preserve the offline desktop mode.
-- Keep cloud access controlled by database row-level security; never rely only on hidden UI controls.
+- Preserve the offline desktop mode.
+- Keep server-side authorization and tenant/store scoping intact.
 - Add focused tests for new behavior.
 - Run `npm test`, syntax checks for changed JavaScript, and `git diff --check`.
-- Update the relevant user documentation when setup or behavior changes.
+- Update user or developer documentation when setup or behavior changes.

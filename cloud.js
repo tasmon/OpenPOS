@@ -1,64 +1,12 @@
 (function () {
   const enabled = location.protocol !== 'file:';
-  let client = null;
   let user = null;
   let business = null;
   let membership = null;
   let stores = [];
   let activeStore = null;
   let initError = null;
-  let passwordRecovery = false;
   const storeKey = 'openpos.activeStore';
-
-  function getClient() {
-    if (!client) throw new Error('Cloud service is not initialized');
-    return client;
-  }
-
-  function checkError(error) {
-    if (error) throw new Error(error.message || 'Cloud request failed');
-  }
-
-  function loadSupabaseSdk() {
-    return new Promise((resolve, reject) => {
-      if (window.supabase?.createClient) return resolve();
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-      script.onload = () => window.supabase?.createClient ? resolve() : reject(new Error('Supabase SDK failed to load'));
-      script.onerror = () => reject(new Error('Unable to load Supabase SDK'));
-      document.head.appendChild(script);
-    });
-  }
-
-  async function initialize() {
-    if (!enabled) return;
-    try {
-      const response = await fetch('/api/config', { credentials: 'same-origin' });
-      if (!response.ok) throw new Error('Cloud configuration could not be loaded');
-      const config = await response.json();
-      if (!config.supabaseUrl || !config.supabaseAnonKey) {
-        throw new Error('Cloud authentication is not configured');
-      }
-      await loadSupabaseSdk();
-      if (!window.supabase?.createClient) throw new Error('Supabase client library did not load');
-      client = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
-
-      client.auth.onAuthStateChange((event, session) => {
-        user = session?.user || null;
-        if (!user) clearWorkspace();
-        if (event === 'PASSWORD_RECOVERY') {
-          passwordRecovery = true;
-          window.dispatchEvent(new Event('openpos-password-recovery'));
-        }
-      });
-      const { data, error } = await client.auth.getSession();
-      checkError(error);
-      user = data.session?.user || null;
-      passwordRecovery = new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery';
-    } catch (error) {
-      initError = error;
-    }
-  }
 
   function clearWorkspace() {
     business = null;
@@ -68,58 +16,67 @@
     try { sessionStorage.removeItem(storeKey); } catch { /* Storage may be unavailable. */ }
   }
 
+  async function request(path, { method = 'GET', body, storeScoped = true } = {}) {
+    const headers = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const selectedStore = activeStore?.id || (() => {
+      try { return sessionStorage.getItem(storeKey); } catch { return null; }
+    })();
+    if (storeScoped && selectedStore) headers['X-OpenPOS-Store'] = selectedStore;
+    const response = await fetch(`/api/${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+    return result;
+  }
+
+  async function initialize() {
+    if (!enabled) return;
+    try {
+      const result = await request('auth/me', { storeScoped: false });
+      user = result.user;
+      membership = result.membership;
+    } catch (error) {
+      initError = error;
+    }
+  }
+
   async function signIn(email, password) {
-    const { data, error } = await getClient().auth.signInWithPassword({ email, password });
-    checkError(error);
-    user = data.user;
+    const result = await request('auth/login', { method: 'POST', body: { email, password }, storeScoped: false });
+    user = result.user;
     return user;
   }
 
   async function signUp(email, password) {
-    const url = new URL(location.href);
-    url.search = '';
-    url.hash = '';
-    const invite = new URLSearchParams(location.search).get('invite');
-    if (invite) url.searchParams.set('invite', invite);
-    const { data, error } = await getClient().auth.signUp({
-      email,
-      password,
-      options: { emailRedirectTo: url.toString() }
-    });
-    checkError(error);
-    user = data.session?.user || null;
-    return { user, needsConfirmation: !data.session };
+    const result = await request('auth/signup', { method: 'POST', body: { email, password }, storeScoped: false });
+    user = result.user;
+    return { user, recoveryCodes: result.recoveryCodes };
   }
 
   async function signOut() {
-    const { error } = await getClient().auth.signOut();
-    checkError(error);
+    await request('auth/logout', { method: 'POST', body: {}, storeScoped: false });
     user = null;
     clearWorkspace();
   }
 
-  async function sendPasswordReset(email) {
-    const { error } = await getClient().auth.resetPasswordForEmail(email, {
-      redirectTo: `${location.origin}${location.pathname}`
+  async function resetPassword(email, recoveryCode, password) {
+    await request('auth/recover', {
+      method: 'POST',
+      body: { email, recoveryCode, password },
+      storeScoped: false
     });
-    checkError(error);
-  }
-
-  async function updatePassword(password) {
-    const { error } = await getClient().auth.updateUser({ password });
-    checkError(error);
-  }
-
-  function clearPasswordRecovery() {
-    passwordRecovery = false;
-    history.replaceState({}, '', `${location.origin}${location.pathname}`);
+    user = null;
+    clearWorkspace();
   }
 
   async function acceptInviteFromUrl() {
     const token = new URLSearchParams(location.search).get('invite');
     if (!token || !user) return false;
-    const { error } = await getClient().rpc('accept_workspace_invite', { p_token: token });
-    checkError(error);
+    await request('invites/accept', { method: 'POST', body: { token }, storeScoped: false });
     const url = new URL(location.href);
     url.searchParams.delete('invite');
     history.replaceState({}, '', url.toString());
@@ -128,51 +85,43 @@
 
   async function loadWorkspace() {
     if (!user) throw new Error('Sign in before loading a workspace');
-    const { data, error } = await getClient()
-      .from('business_members')
-      .select('business_id,user_id,email,role,business:businesses(id,name)')
-      .eq('user_id', user.id)
-      .maybeSingle();
-    checkError(error);
-    if (!data) {
+    const result = await request('workspace', { storeScoped: false });
+    if (!result.workspace) {
       clearWorkspace();
       return null;
     }
-
-    membership = data;
-    business = data.business;
-    const { data: storeRows, error: storeError } = await getClient()
-      .from('stores')
-      .select('id,name,address,is_active')
-      .eq('business_id', data.business_id)
-      .eq('is_active', true)
-      .order('name');
-    checkError(storeError);
-    stores = storeRows || [];
+    business = result.workspace;
+    membership = result.membership;
+    stores = result.stores || [];
     const preferredId = (() => {
       try { return sessionStorage.getItem(storeKey); } catch { return null; }
     })();
-    activeStore = stores.find(store => store.id === preferredId) || stores[0] || null;
+    activeStore = stores.find(store => store.id === preferredId)
+      || stores.find(store => store.id === result.activeStore?.id)
+      || stores[0]
+      || null;
+    if (activeStore) {
+      try { sessionStorage.setItem(storeKey, activeStore.id); } catch { /* Selection remains active in memory. */ }
+    }
     return { business, membership, stores, activeStore };
   }
 
   async function createBusiness(name, storeName) {
     if (!user) throw new Error('Sign in before creating a workspace');
-    const { error } = await getClient().rpc('create_business', {
-      p_name: name.trim(),
-      p_store_name: storeName.trim()
+    await request('workspace/business', {
+      method: 'POST',
+      body: { businessName: name.trim(), storeName: storeName.trim() },
+      storeScoped: false
     });
-    checkError(error);
     return loadWorkspace();
   }
 
   async function createStore(name, address = '') {
     requireContext();
-    const { error } = await getClient().rpc('create_store', {
-      p_name: name.trim(),
-      p_address: address.trim()
+    await request('workspace/stores', {
+      method: 'POST',
+      body: { name: name.trim(), address: address.trim() }
     });
-    checkError(error);
     return loadWorkspace();
   }
 
@@ -193,46 +142,42 @@
 
   async function listMembers() {
     requireContext();
-    const { data, error } = await getClient()
-      .from('business_members')
-      .select('user_id,email,role,created_at')
-      .eq('business_id', business.id)
-      .order('created_at');
-    checkError(error);
-    return data || [];
+    return (await request('workspace/team')).members;
   }
 
   async function createInvite(email, role) {
     requireContext();
-    const allowedRoles = ['admin', 'manager', 'cashier'];
-    if (!allowedRoles.includes(role)) throw new Error('Choose a valid team role');
-    const { data, error } = await getClient().rpc('create_workspace_invite', {
-      p_email: email.trim().toLowerCase(),
-      p_role: role
+    if (!['admin', 'manager', 'cashier'].includes(role)) throw new Error('Choose a valid team role');
+    const result = await request('workspace/invites', {
+      method: 'POST',
+      body: { email: email.trim().toLowerCase(), role }
     });
-    checkError(error);
-    return new URL(`?invite=${encodeURIComponent(data)}`, location.origin).toString();
+    const url = new URL(location.href);
+    url.hash = '';
+    url.searchParams.set('invite', result.token);
+    return url.toString();
   }
 
   async function updateMemberRole(userId, role) {
     requireContext();
     if (!['admin', 'manager', 'cashier'].includes(role)) throw new Error('Choose a valid team role');
-    const { error } = await getClient()
-      .from('business_members')
-      .update({ role })
-      .eq('business_id', business.id)
-      .eq('user_id', userId);
-    checkError(error);
+    await request(`workspace/team/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: { role }
+    });
   }
 
   async function removeMember(userId) {
     requireContext();
-    const { error } = await getClient()
-      .from('business_members')
-      .delete()
-      .eq('business_id', business.id)
-      .eq('user_id', userId);
-    checkError(error);
+    await request(`workspace/team/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+  }
+
+  async function recordsRequest(collection, { method = 'GET', id, record } = {}) {
+    const path = `records/${encodeURIComponent(collection)}${id === undefined ? '' : `/${encodeURIComponent(id)}`}`;
+    return request(path, {
+      method,
+      body: record === undefined ? undefined : { record }
+    });
   }
 
   window.OpenPOSCloud = {
@@ -242,11 +187,8 @@
     signIn,
     signUp,
     signOut,
-    sendPasswordReset,
-    updatePassword,
-    isPasswordRecovery: () => passwordRecovery,
-    clearPasswordRecovery,
-    currentUser: () => user,
+    resetPassword,
+    currentUser: () => user ? { ...user } : null,
     isAuthenticated: () => Boolean(user),
     acceptInviteFromUrl,
     loadWorkspace,
@@ -258,10 +200,10 @@
     createInvite,
     updateMemberRole,
     removeMember,
+    recordsRequest,
     get business() { return business; },
     get membership() { return membership; },
     get stores() { return stores.slice(); },
-    get activeStore() { return activeStore; },
-    get client() { return client; }
+    get activeStore() { return activeStore; }
   };
 })();

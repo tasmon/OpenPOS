@@ -75,7 +75,7 @@
         <div class="auth-aside">
           <span class="eyebrow">OpenPOS workspace</span>
           <h2>Sales in sync.<br>Teams in control.</h2>
-          <p>Sign in with your email to access your business and store locations from anywhere.</p>
+          <p>Sign in with your email address and password to access your business from anywhere. No emails are sent.</p>
           <div class="auth-assurance"><span>01</span> Cloud-synced business data</div>
           <div class="auth-assurance"><span>02</span> Separate roles for your team</div>
           <div class="auth-assurance"><span>03</span> Multiple store locations</div>
@@ -91,7 +91,7 @@
             <button type="button" id="show-create" class="button-secondary">Create account</button>
           </div>
         </form>
-        <div class="muted auth-reset">Forgot password? <button id="forgot-pw" class="text-button">Send reset link</button></div>
+        <div class="muted auth-reset">Forgot password? <button id="forgot-pw" class="text-button">Use a recovery code</button></div>
         <p id="auth-error" class="muted" role="status" aria-live="polite"></p>
         <p class="auth-footnote">Prefer fully offline use? <a href="https://github.com/tasmon/OpenPOS/releases/latest">Download the desktop app</a>.</p>
         </div>
@@ -136,11 +136,18 @@
 
     <section id="password-reset" class="page center" style="display:none">
       <div class="card">
-        <h2>Choose a new password</h2>
+        <h2>Reset your password</h2>
+        <p class="muted">Use one of the recovery codes shown when you created your account. Each code works once.</p>
         <form id="password-reset-form">
-          <input name="password" type="password" autocomplete="new-password" placeholder="New password" minlength="8" required>
-          <button type="submit">Update password</button>
+          <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@business.com" required></label>
+          <label>Recovery code<input name="recoveryCode" autocomplete="off" placeholder="32-character recovery code" required></label>
+          <label>New password<input name="password" type="password" autocomplete="new-password" placeholder="At least 12 characters" minlength="12" required></label>
+          <div class="row gap">
+            <button type="submit">Reset password</button>
+            <button id="cancel-password-reset" class="button-secondary" type="button">Back to sign in</button>
+          </div>
         </form>
+        <p id="password-reset-error" class="muted" role="status" aria-live="polite"></p>
       </div>
     </section>
 
@@ -327,7 +334,7 @@
         <p>OpenPOS is a lightweight offline POS. This manual covers setup, day-to-day operations, backups, recovery, and troubleshooting.</p>
         <h3>Setup</h3>
         <ol>
-          <li>On the website, create an account with your email and confirm the address, then create a business and first store. Windows/Linux desktop apps use local accounts and work offline.</li>
+          <li>On the website, create an account with your email address and save the recovery codes shown once, then create a business and first store. OpenPOS does not send emails or verify the address. Windows/Linux desktop apps use local accounts and work offline.</li>
           <li>Open Settings to choose Theme, Language, and Currency. These settings persist across sessions.</li>
         </ol>
         <h3>Users & Roles</h3>
@@ -348,7 +355,7 @@
         </ol>
         <h3>Backups & Recovery</h3>
         <p>Use Settings → Export Backup to download a JSON backup. Export can be encrypted with a password. To restore, use Import Backup and provide the password if encrypted.</p>
-        <p>Website accounts use email password reset. Website business records are stored in Supabase, not in browser IndexedDB. Desktop accounts use local storage and local security questions.</p>
+        <p>Web accounts use an email address as the login name; no email is sent or verified. Keep the one-time recovery codes safe to reset the password. Web business records are stored in the cloud database, not in browser IndexedDB. Desktop accounts use local storage and local security questions.</p>
         <h3>PWA & Install</h3>
         <p>The web app is hosted at pos.linkcore.xyz. Windows/Linux desktop packages are available from the GitHub Releases page and keep data on that device.</p>
         <h3>Troubleshooting</h3>
@@ -370,7 +377,7 @@
       <h3>Technologies used</h3>
       <ul>
         <li>Vanilla HTML/CSS/JavaScript (zero-build)</li>
-        <li>Supabase cloud storage for web accounts; local storage for offline desktop builds</li>
+        <li>Managed cloud storage for web accounts; local storage for offline desktop builds</li>
         <li>Web Crypto API for hashing and optional encryption</li>
         <li>Service Worker & Web App Manifest for PWA install</li>
         <li>File download / import for backups and recovery</li>

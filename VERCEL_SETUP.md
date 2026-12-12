@@ -1,0 +1,36 @@
+# Connect a cloud database to OpenPOS
+
+OpenPOS web accounts use email addresses as login names but do not send or verify email. The web app stores accounts and business data in a managed Postgres database connected to Vercel. Desktop apps remain local and do not need a database.
+
+## One-time setup
+
+1. Open the OpenPOS project in Vercel.
+2. Open **Storage** or **Integrations** and choose the **Neon Postgres** integration from the Vercel Marketplace.
+3. Create or connect a Neon database and connect it to the OpenPOS Vercel project. Choose the production environment (and preview environments if you use them).
+4. Confirm the integration has added `DATABASE_URL` or `POSTGRES_URL` to the project environment variables.
+5. Redeploy the Production deployment.
+
+No Supabase project, SQL-editor setup, email service, or hand-written database migration is needed. The OpenPOS API creates its tables automatically the first time it connects. Keep the database connection string private; it is used only by the server API and must never be exposed to browser code.
+
+GitHub pushes to `main` continue to deploy through the existing Vercel integration. The Neon connection is a one-time infrastructure setup; a code push by itself cannot create or attach a database.
+
+## Check that it works
+
+1. Open the production site in a private/incognito browser window.
+2. Create an account with an email address and a password of at least 12 characters. **No email is sent, and OpenPOS does not verify that you own the address.**
+3. Save the eight recovery codes shown after registration. They are displayed only once. Anyone with one can reset that account's password.
+4. Create a business and first store, add a product, then refresh to confirm the data persists.
+5. Add a second store and switch locations. Each store has separate POS records.
+6. To invite team members, create a link under **Team & roles** and send it to them yourself. The link expires after seven days; OpenPOS does not email it.
+
+## Recovering an account
+
+Choose **Use a recovery code** on the sign-in screen and enter the account email address, one unused recovery code, and a new password. Recovery codes are high-entropy, one-time credentials; store them somewhere private and separate from the device running the POS.
+
+Because email addresses are not verified and there is no email-based recovery, a user who loses all recovery codes cannot reset the account password. Keep regular business-data backups as well.
+
+## Existing OpenPOS web accounts
+
+This replaces the previous Supabase web authentication and database API. Existing Supabase account passwords and accounts do not automatically transfer. Users need to create new OpenPOS cloud accounts and can restore POS data from a previously exported OpenPOS JSON backup. Do not remove the old Supabase project until any data you need has been exported.
+
+For source checkout, development, tests, and package builds, see [DEVELOPER.md](DEVELOPER.md).

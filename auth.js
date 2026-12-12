@@ -30,8 +30,13 @@ function currentUser(){
   const s = sessionStorage.getItem('openpos_user'); return s?JSON.parse(s):null;
 }
 async function requestPasswordReset(email){
-  if(OpenPOSCloud?.enabled) return OpenPOSCloud.sendPasswordReset(email);
+  if(OpenPOSCloud?.enabled) throw new Error('Enter your recovery code and new password to reset this account');
   throw new Error('Use the local security-question reset flow');
+}
+
+async function resetCloudPassword(email,recoveryCode,newPassword){
+  if(!OpenPOSCloud?.enabled) throw new Error('Cloud password recovery is only available in the web app');
+  return OpenPOSCloud.resetPassword(email,recoveryCode,newPassword);
 }
 
 // Password reset: verify answers (plain-text answers compared by hash).
@@ -66,4 +71,4 @@ async function updateUser(username, changes={}){
 
 async function deleteUser(username){ if(OpenPOSCloud?.enabled){ const u=await getUserByUsername(username); if(!u) throw new Error('Team member not found'); if(u.user_id===currentUser()?.id) throw new Error('Cannot remove your own account'); return OpenPOSCloud.removeMember(u.user_id); } const cur = currentUser(); if(cur && cur.username === username) throw new Error('Cannot delete the currently logged-in user'); const u = await getUserByUsername(username); if(!u) throw new Error('User not found'); const users = await listUsers(); const adminCount = users.filter(x=>x.role==='admin').length; if(u.role==='admin' && adminCount<=1) throw new Error('Cannot delete last admin'); return OpenPOSDB.del('users', u.id); }
 
-window.OpenPOSAuth = {createUser,listUsers,getUserByUsername,login,signUp,logout,currentUser,verifySecurityAnswers,resetPassword,requestPasswordReset,hashSecurityAnswers,updateUser,deleteUser};
+window.OpenPOSAuth = {createUser,listUsers,getUserByUsername,login,signUp,logout,currentUser,verifySecurityAnswers,resetPassword,requestPasswordReset,resetCloudPassword,hashSecurityAnswers,updateUser,deleteUser};

@@ -7,38 +7,49 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '..', 'cloud.js'), 'utf8');
 
 function createCloudModule() {
-  const membership = {
-    business_id: 'business-id',
-    user_id: 'user-id',
-    email: 'owner@example.com',
-    role: 'owner',
-    business: { id: 'business-id', name: 'Northstar Market' }
-  };
-  const stores = [
-    { id: 'store-one', name: 'Downtown', address: '', is_active: true },
-    { id: 'store-two', name: 'Uptown', address: '', is_active: true }
-  ];
-  const client = {
-    auth: {
-      onAuthStateChange() {},
-      getSession: async () => ({ data: { session: { user: { id: 'user-id', email: 'owner@example.com' } } }, error: null })
-    },
-    from(table) {
-      const result = table === 'business_members'
-        ? { data: membership, error: null }
-        : { data: stores, error: null };
-      const query = {
-        select() { return this; },
-        eq() { return this; },
-        order() { return this; },
-        maybeSingle: async () => result,
-        then(resolve, reject) { return Promise.resolve(result).then(resolve, reject); }
-      };
-      return query;
-    },
-    rpc: async () => ({ data: 'secure-invite-token', error: null })
+  const calls = [];
+  let activeUser = { id: 'user-id', email: 'owner@example.com' };
+  let workspace = {
+    workspace: { id: 'business-id', name: 'Northstar Market' },
+    membership: { user_id: 'user-id', email: 'owner@example.com', role: 'owner' },
+    stores: [
+      { id: 'store-one', name: 'Downtown', address: '', is_active: true },
+      { id: 'store-two', name: 'Uptown', address: '', is_active: true }
+    ],
+    activeStore: { id: 'store-one', name: 'Downtown', address: '', is_active: true }
   };
   const storage = new Map();
+  const fetch = async (url, options = {}) => {
+    calls.push({ url, options });
+    const body = options.body ? JSON.parse(options.body) : {};
+    if (url === '/api/auth/me') {
+      return response({ user: activeUser, membership: workspace.membership });
+    }
+    if (url === '/api/workspace') return response(workspace);
+    if (url === '/api/workspace/business') return response({ businessId: 'business-id' }, 201);
+    if (url === '/api/workspace/stores' && options.method === 'POST') {
+      return response({ id: 'store-three' }, 201);
+    }
+    if (url === '/api/workspace/invites' && options.method === 'POST') {
+      return response({ token: 'secure-invite-token' }, 201);
+    }
+    if (url === '/api/invites/accept') return response({ ok: true });
+    if (url === '/api/auth/login') {
+      activeUser = { id: 'user-id', email: body.email };
+      return response({ user: activeUser });
+    }
+    if (url === '/api/auth/signup') {
+      activeUser = { id: 'new-user', email: body.email };
+      return response({ user: activeUser, recoveryCodes: ['once-only-code'] }, 201);
+    }
+    if (url === '/api/auth/logout') {
+      activeUser = null;
+      return response({ ok: true });
+    }
+    if (url === '/api/auth/recover') return response({ ok: true });
+    if (url.startsWith('/api/workspace/team')) return response({ members: [] });
+    return response({ error: 'Not found' }, 404);
+  };
   const context = {
     location: {
       protocol: 'https:',
@@ -48,11 +59,8 @@ function createCloudModule() {
       search: '',
       hash: ''
     },
-    window: { supabase: { createClient: () => client } },
-    fetch: async () => ({
-      ok: true,
-      json: async () => ({ supabaseUrl: 'https://project.supabase.co', supabaseAnonKey: 'public-key' })
-    }),
+    window: {},
+    fetch,
     history: { replaceState() {} },
     sessionStorage: {
       getItem: key => storage.get(key) || null,
@@ -60,22 +68,35 @@ function createCloudModule() {
       removeItem: key => storage.delete(key)
     },
     URL,
-    URLSearchParams,
-    Event
+    URLSearchParams
   };
   vm.runInNewContext(source, context);
-  return context.window.OpenPOSCloud;
+  return { cloud: context.window.OpenPOSCloud, calls };
 }
 
-test('workspace context exposes distinct stores and creates role-scoped invite links', async () => {
-  const cloud = createCloudModule();
-  await cloud.initialize();
-  const workspace = await cloud.loadWorkspace();
+function response(data, status = 200) {
+  return { ok: status < 400, status, json: async () => data };
+}
 
-  assert.equal(workspace.membership.role, 'owner');
+test('cloud API loads a workspace, scopes stores, and creates a shareable invite link', async () => {
+  const { cloud, calls } = createCloudModule();
+  await cloud.initialize();
+  const result = await cloud.loadWorkspace();
+
+  assert.equal(result.membership.role, 'owner');
   assert.equal(cloud.activeStore.id, 'store-one');
   cloud.setActiveStore('store-two');
   assert.equal(cloud.requireContext().store.name, 'Uptown');
   assert.equal(await cloud.createInvite('cashier@example.com', 'cashier'), 'https://pos.test/?invite=secure-invite-token');
   await assert.rejects(() => cloud.createInvite('x@example.com', 'owner'), /valid team role/);
+  assert.ok(calls.some(call => call.url === '/api/workspace/invites'));
+});
+
+test('signup returns one-time recovery codes and password reset uses them without sending email', async () => {
+  const { cloud, calls } = createCloudModule();
+  const result = await cloud.signUp('new@example.com', 'a sufficiently long password');
+  assert.deepEqual(Array.from(result.recoveryCodes), ['once-only-code']);
+  await cloud.resetPassword('new@example.com', 'once-only-code', 'a different long password');
+  assert.equal(cloud.currentUser(), null);
+  assert.ok(calls.some(call => call.url === '/api/auth/recover'));
 });

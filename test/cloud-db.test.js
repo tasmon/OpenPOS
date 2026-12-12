@@ -7,69 +7,43 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '..', 'db.js'), 'utf8');
 
 function createCloudDatabase() {
-  const queries = [];
-  const client = {
-    from(table) {
-      const query = { table, filters: [] };
-      queries.push(query);
-      query.select = () => query;
-      query.eq = (column, value) => { query.filters.push([column, value]); return query; };
-      query.order = () => query;
-      query.range = async () => ({ data: [], error: null });
-      query.maybeSingle = async () => ({ data: null, error: null });
-      query.upsert = async (record, options) => {
-        query.record = record;
-        query.options = options;
-        return { error: null };
-      };
-      return query;
-    }
-  };
+  const calls = [];
   const cloud = {
     enabled: true,
-    currentUser: () => ({ id: 'user-id' }),
-    requireContext: () => ({
-      client,
-      business: { id: 'business-id' },
-      store: { id: 'store-id' }
-    })
+    requireContext: () => ({ business: { id: 'business-id' }, store: { id: 'store-id' } }),
+    recordsRequest: async (collection, options = {}) => {
+      calls.push({ collection, ...options });
+      if (options.method === 'POST') return { id: 'new-id' };
+      if (!options.method && options.id !== undefined) return { data: { id: options.id } };
+      if (!options.method) return { records: [{ id: 'record-1' }] };
+      return { ok: true };
+    }
   };
   const context = {
     window: { OpenPOSCloud: cloud },
     OpenPOSCloud: cloud,
     indexedDB: { open() { throw new Error('Browser data must not be used in cloud mode'); } },
-    crypto: { randomUUID: () => 'record-id' },
-    Date,
     Promise
   };
   vm.runInNewContext(source, context);
-  return { db: context.window.OpenPOSDB, queries };
+  return { db: context.window.OpenPOSDB, calls };
 }
 
-test('cloud mode never opens IndexedDB and writes records to the active business store', async () => {
-  const { db, queries } = createCloudDatabase();
+test('browser cloud mode never opens IndexedDB and uses the authenticated records API', async () => {
+  const { db, calls } = createCloudDatabase();
 
   assert.equal(await db.openDB(), null);
-  await db.add('products', { name: 'Coffee' });
+  assert.equal(await db.add('products', { name: 'Coffee' }), 'new-id');
+  assert.deepEqual(Array.from(await db.getAll('products')), [{ id: 'record-1' }]);
+  assert.deepEqual(await db.getById('products', 'record-1'), { id: 'record-1' });
+  await db.del('products', 'record-1');
+  await db.clearStore('products');
 
-  const record=queries[0].record;
-  assert.equal(record.user_id, 'user-id');
-  assert.equal(record.business_id, 'business-id');
-  assert.equal(record.store_id, 'store-id');
-  assert.equal(record.collection, 'products');
-  assert.equal(record.record_id, 'record-id');
-  assert.equal(record.data.name, 'Coffee');
-  assert.equal(record.data.id, 'record-id');
-  assert.equal(queries[0].options.onConflict, 'business_id,store_id,collection,record_id');
-});
-
-test('cloud reads are scoped to the current business and store', async () => {
-  const { db, queries } = createCloudDatabase();
-
-  assert.deepEqual(Array.from(await db.getAll('sales')), []);
-  assert.deepEqual(queries[0].filters, [
-    ['business_id', 'business-id'],
-    ['store_id', 'store-id'],
-    ['collection', 'sales']
+  assert.deepEqual(calls.map(({ collection, method, id }) => [collection, method, id]), [
+    ['products', 'POST', undefined],
+    ['products', undefined, undefined],
+    ['products', undefined, 'record-1'],
+    ['products', 'DELETE', 'record-1'],
+    ['products', 'DELETE', undefined]
   ]);
 });

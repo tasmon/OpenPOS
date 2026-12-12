@@ -16,11 +16,11 @@ The Windows and Linux apps work without an online account. Their data stays on t
 
 ## Web accounts and stores
 
-Create an account with your email, confirm it, then create a business and its first store. Owners and admins can add more store locations in Settings and invite team members from **Team & roles**. Team members sign in with their own email accounts.
+Create an account using an email address as your login name—OpenPOS does not send email or verify ownership of that address. Save the recovery codes shown once when you sign up; they are required to reset your password. Then create a business and its first store. Owners and admins can add locations in Settings and create invitation links for team members to share themselves.
 
 ## Your data and backups
 
-- **Web:** business data is stored in the cloud and scoped to your business and selected store. Export a backup from Settings for a separate copy.
+- **Web:** account credentials and business data are stored in the connected cloud database and scoped to your business and selected store. Export a backup from Settings for a separate copy.
 - **Desktop:** data is stored locally on the device. No account or internet connection is required to use the app.
 - Backups can contain sales, customer, and product information. Keep them somewhere secure.
 
@@ -29,6 +29,8 @@ Create an account with your email, confirm it, then create a business and its fi
 - Product catalog, customer list, checkout, and printable receipts
 - Multiple stores for one web business, with a store switcher
 - Separate web team roles and email invitation links
+- No email delivery: email addresses identify accounts but are not verified
+- One-time recovery codes for password resets; keep them secure
 - Sales reports and CSV/PDF export
 - Product and customer CSV import/export
 - Theme, language, and currency settings

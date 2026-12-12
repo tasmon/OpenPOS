@@ -46,13 +46,16 @@
       "icon.png",
       "desktop/main.cjs",
       "products-sample.csv",
-      "customers-sample.csv"
+      "customers-sample.csv",
+      "!node_modules/@neondatabase/**"
     ],
     "win": {
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "OpenPOS-Setup.${ext}"
@@ -66,11 +69,15 @@
       "target": [
         {
           "target": "AppImage",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "deb",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "category": "Office",
@@ -78,5 +85,8 @@
       "maintainer": "Tasmon Islam <tasmon@outlook.com>",
       "artifactName": "OpenPOS.${ext}"
     }
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
   }
 }

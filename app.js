@@ -31,7 +31,7 @@ document.getElementById('start-setup').addEventListener('click', async ()=>{
 });
 document.getElementById('cancel-create').addEventListener('click', ()=>{ showById('welcome'); });
 
-// Desktop builds use local accounts; browser deployments use Supabase email accounts.
+// Desktop builds use local accounts; browser deployments use the Vercel cloud API.
 const createFormEl = document.getElementById('create-form');
 if(createFormEl){ createFormEl.addEventListener('submit', async (e)=>{ e.preventDefault(); const f = new FormData(createFormEl); const username = f.get('username'); const password = f.get('password'); const role = f.get('role') || 'admin'; const qa = [ {q:f.get('q1'), answer:f.get('a1')}, {q:f.get('q2'), answer:f.get('a2')}, {q:f.get('q3'), answer:f.get('a3')} ]; const answered = qa.filter(x=>x.answer && x.answer.trim().length>0).length; if(answered < 2) return alert('Please answer at least two security questions'); const hashed = await OpenPOSAuth.hashSecurityAnswers(qa); try{ await OpenPOSAuth.createUser(username,password,role,hashed); await OpenPOSDB.setSetting('hasUsers','true'); await renderUsersList(); alert('Account created — please login'); document.getElementById('auth-title').textContent='Login'; showById('auth-gate'); }catch(err){ console.error(err); alert('Create user failed: '+(err.message||err)); } }); }
 
@@ -39,14 +39,16 @@ let cloudSignUpMode = false;
 function setCloudSignUpMode(signUp){
   cloudSignUpMode=signUp;
   document.getElementById('auth-title').textContent=signUp?'Create your account':'Sign in';
-  document.getElementById('auth-subtitle').textContent=signUp?'Create your secure email login to set up or join a business.':'Use your email address to continue.';
+  document.getElementById('auth-subtitle').textContent=signUp
+    ? 'Use an email address as your login. OpenPOS will not send or verify email; save your recovery codes after signup.'
+    : 'Use your email address to continue.';
   document.querySelector('#login-form button[type="submit"]').textContent=signUp?'Create account':'Sign in';
   showCreateBtn.textContent=signUp?'Back to login':'Create account';
   document.getElementById('forgot-pw').parentElement.style.display=signUp?'none':'block';
   const password=document.querySelector('#login-form [name="password"]');
   password.autocomplete=signUp?'new-password':'current-password';
-  password.minLength=signUp?8:0;
-  password.placeholder=signUp?'At least 8 characters':'Password';
+  password.minLength=signUp?12:0;
+  password.placeholder=signUp?'At least 12 characters':'Password';
 }
 if(OpenPOSCloud.enabled){
   showById('auth-gate');
@@ -57,19 +59,19 @@ document.querySelector('#login-form [name="email"]').autocomplete='email';
   document.querySelector('#login-form [name="password"]').autocomplete='current-password';
   document.querySelector('#login-form button[type="submit"]').textContent='Sign in';
   document.getElementById('show-create').textContent='Create account';
-  document.getElementById('forgot-pw').textContent='Send reset link';
+  document.getElementById('forgot-pw').textContent='Use a recovery code';
   document.getElementById('security-questions').style.display='none';
 document.getElementById('create-account').style.display='none';
   document.querySelector('#main-nav button[data-page="users"]').style.display='none';
   document.querySelector('[data-action="reset"]').style.display='none';
   document.getElementById('download-recovery').style.display='none';
-document.getElementById('storage-mode-note').textContent='Web data is stored in your Supabase business workspace, not in this browser. Export a backup when you need a separate copy.';
+document.getElementById('storage-mode-note').textContent='Web data is stored in your cloud business workspace, not in this browser. Export a backup when you need a separate copy.';
 const teamForm=document.getElementById('user-form');
 const teamEmail=teamForm?.elements?.username;
 if(teamEmail){ teamEmail.type='email'; teamEmail.placeholder='Team member email'; teamEmail.autocomplete='email'; }
 if(teamForm?.elements?.password){ teamForm.elements.password.required=false; teamForm.elements.password.hidden=true; }
 if(teamForm?.querySelector('button[type="submit"]')) teamForm.querySelector('button[type="submit"]').textContent='Create invite link';
-document.getElementById('team-description').textContent='Invite staff using their own email login. Share the generated invitation link with that same email address.';
+document.getElementById('team-description').textContent='Create a link for each team member. Share it yourself; OpenPOS does not send emails.';
 }else{
   const identity=document.querySelector('#login-form [name="email"]');
   identity.name='username';
@@ -94,11 +96,8 @@ const loginForm = document.getElementById('login-form'); loginForm.addEventListe
   if(OpenPOSCloud.enabled && cloudSignUpMode){
     const result=await OpenPOSAuth.signUp(f.get('email'),f.get('password'));
     setCloudSignUpMode(false);
-    if(result.needsConfirmation){
-      document.getElementById('auth-error').textContent='Account created. Check your email to confirm it, then return here to sign in.';
-    }else{
-      await onLogin();
-    }
+    await showRecoveryCodes(result.recoveryCodes);
+    await onLogin();
     return;
   }
   await OpenPOSAuth.login(f.get(OpenPOSCloud.enabled?'email':'username'),f.get('password')); await onLogin();
@@ -107,9 +106,9 @@ const loginForm = document.getElementById('login-form'); loginForm.addEventListe
 document.getElementById('forgot-pw').addEventListener('click', async ()=>{
   if(OpenPOSCloud.enabled){
     const email=document.querySelector('#login-form [name="email"]').value.trim();
-    if(!email) return alert('Enter your email address first.');
-    try{ await OpenPOSAuth.requestPasswordReset(email); alert('Password reset link sent. Check your email.'); }
-    catch(err){ console.error('Password reset request failed:',err); alert('Could not send reset email: '+(err.message||err)); }
+    document.querySelector('#password-reset-form [name="email"]').value=email;
+    document.getElementById('password-reset-error').textContent='';
+    showById('password-reset');
     return;
   }
   const username = prompt('Enter username to reset'); if(!username) return; const user = await OpenPOSAuth.getUserByUsername(username); if(!user) return alert('User not found'); const answers = {};
@@ -181,6 +180,37 @@ workspaceForm.addEventListener('submit',async e=>{
     errorEl.textContent='Could not create workspace: '+(err.message||err);
   }
 });
+
+async function showRecoveryCodes(codes){
+  const modal=document.getElementById('modal');
+  const content=document.getElementById('modal-content');
+  content.replaceChildren();
+  const heading=document.createElement('h2');
+  heading.textContent='Save your recovery codes';
+  const note=document.createElement('p');
+  note.textContent='These codes are shown once and are the only way to reset your password. Store them somewhere private and safe.';
+  const list=document.createElement('pre');
+  list.className='recovery-codes';
+  list.textContent=codes.join('\n');
+  const copy=document.createElement('button');
+  copy.type='button';
+  copy.className='button-secondary';
+  copy.textContent='Copy codes';
+  copy.addEventListener('click',async()=>{
+    try{ await navigator.clipboard.writeText(codes.join('\n')); copy.textContent='Copied'; }
+    catch{ copy.textContent='Copy unavailable — select the codes to copy'; }
+  });
+  const saved=document.createElement('button');
+  saved.type='button';
+  saved.textContent='I saved my codes';
+  content.append(heading,note,list,copy,saved);
+  modal.style.display='flex';
+  await new Promise(resolve=>{
+    saved.addEventListener('click',resolve,{once:true});
+    document.getElementById('modal-close').addEventListener('click',resolve,{once:true});
+  });
+  modal.style.display='none';
+}
 document.getElementById('workspace-signout').addEventListener('click',async()=>{
   try{
     await OpenPOSAuth.logout();
@@ -215,19 +245,22 @@ async function renderStoreSwitcher(){
 loginBtn.addEventListener('click', ()=>{ showById('auth-gate'); });
 if(!OpenPOSCloud.enabled) refreshAuth();
 const passwordResetForm=document.getElementById('password-reset-form');
-window.addEventListener('openpos-password-recovery',()=>showById('password-reset'));
 if(passwordResetForm) passwordResetForm.addEventListener('submit',async e=>{
   e.preventDefault();
+  const values=new FormData(passwordResetForm);
+  const errorEl=document.getElementById('password-reset-error');
+  errorEl.textContent='';
   try{
-    await OpenPOSCloud.updatePassword(new FormData(passwordResetForm).get('password'));
-    OpenPOSCloud.clearPasswordRecovery();
+    await OpenPOSAuth.resetCloudPassword(values.get('email'),values.get('recoveryCode'),values.get('password'));
     passwordResetForm.reset();
-    await onLogin();
-    alert('Password updated.');
-  }catch(err){ console.error('Password update failed:',err); alert('Could not update password: '+(err.message||err)); }
+    showById('auth-gate');
+    document.getElementById('auth-error').textContent='Password reset. Sign in with your new password.';
+  }catch(err){
+    console.error('Password update failed:',err);
+    errorEl.textContent='Could not reset password: '+(err.message||err);
+  }
 });
-if(OpenPOSCloud.enabled && OpenPOSCloud.isPasswordRecovery()) showById('password-reset');
-
+document.getElementById('cancel-password-reset').addEventListener('click',()=>showById('auth-gate'));
 // Nav buttons
 nav.querySelectorAll('button').forEach(b=>b.addEventListener('click', ()=>{ const page = 'page-'+b.dataset.page; showById(page); }));
 
@@ -1603,7 +1636,7 @@ if(location.protocol!=='file:' && 'serviceWorker' in navigator){ navigator.servi
 // Learn More modal
 const learnBtn = document.getElementById('learn-more'); if(learnBtn){ learnBtn.addEventListener('click', ()=>{
   const modal = document.getElementById('modal'); const content = document.getElementById('modal-content'); content.innerHTML = `<h3>About OpenPOS</h3>
-    <p>The web app syncs business data to Supabase and supports multiple store locations with separate team roles. Windows and Linux desktop editions work offline and store their data locally. Key features include:</p>
+    <p>The web app syncs business data to a managed cloud database and supports multiple store locations with separate team roles. Windows and Linux desktop editions work offline and store their data locally. Key features include:</p>
     <ul><li>Products, customers, checkout, receipts, and reports</li><li>Email sign-in, team invitations, and role-based access</li><li>Multiple outlets under one business account</li><li>Theme, language, and currency settings</li><li>CSV import/export, portable backups, and optional backup encryption</li><li>Printable receipts and barcode scanning where supported</li></ul>
     <p>For developers: the source is plain HTML/CSS/JS using Web Crypto for hashing and AES-GCM for optional backup encryption.</p>`; modal.style.display='flex'; }); }
 
@@ -1712,8 +1745,7 @@ document.getElementById('export-report-csv').addEventListener('click', async ()=
 document.getElementById('export-report-pdf').addEventListener('click', async ()=>{ const {rows,total} = await generateReport(); let html = `<html><head><meta charset="utf-8"><title>Sales Report</title><style>body{font-family:Arial;padding:12px}table{width:100%;border-collapse:collapse}td,th{padding:6px;border:1px solid #ccc}</style></head><body><h2>Sales Report</h2><table><thead><tr><th>Date</th><th>Items</th><th>Total</th></tr></thead><tbody>`; for(const r of rows){ html += `<tr><td>${new Date(r.at).toLocaleString()}</td><td>${(r.items||[]).map(i=>i.name+' x'+i.qty).join(', ')}</td><td>${r.total}</td></tr>`; } html += `</tbody><tfoot><tr><td colspan="2" style="text-align:right;font-weight:700">Grand total</td><td style="font-weight:700">${total.toFixed(2)}</td></tr></tfoot></table></body></html>`; const w = window.open('','_blank'); w.document.write(html); w.document.close(); setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },200); });
 
 if(OpenPOSCloud.enabled && !OpenPOSCloud.getError()){
-  if(OpenPOSCloud.isPasswordRecovery()) showById('password-reset');
-  else if(OpenPOSCloud.currentUser()){
+  if(OpenPOSCloud.currentUser()){
     try{ await onLogin(); }
     catch(err){ console.error('Could not open cloud workspace:',err); document.getElementById('auth-error').textContent='Could not open your workspace: '+(err.message||err); }
   }
