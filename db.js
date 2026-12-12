@@ -77,7 +77,7 @@ async function getSetting(key){
   const s = await tx('settings'); return new Promise((res,rej)=>{ const r = s.get(key); r.onsuccess=()=>res(r.result? r.result.value : null); r.onerror=()=>rej(r.error); });
 }
 async function setSetting(key,value){
-  if(usesCloud()) return saveCloudRecord('settings',{key,value});
+  if(usesCloud()) return saveCloudRecord('settings',{key,value},'PUT');
   const s = await tx('settings','readwrite'); return new Promise((res,rej)=>{ const r = s.put({key,value}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
 }
 

@@ -1,12 +1,38 @@
 ﻿// App wiring: SPA behavior with auth-first gating, themes, i18n basics, PWA prompt
 (async function(){
+  function errorDetails(error){
+    if(error && typeof error.stack==='string') return error.stack;
+    if(error && typeof error.message==='string') return error.message;
+    if(typeof error==='string') return error;
+    try{ return JSON.stringify(error,null,2) || String(error); }
+    catch{ return String(error); }
+  }
+  function showRuntimeError(title,error){
+    const modal=document.getElementById('modal');
+    const content=document.getElementById('modal-content');
+    if(!modal||!content) return;
+    const heading=document.createElement('h3');
+    heading.textContent=title;
+    const details=document.createElement('pre');
+    details.style.whiteSpace='pre-wrap';
+    details.style.maxHeight='200px';
+    details.style.overflow='auto';
+    details.textContent=errorDetails(error);
+    const note=document.createElement('p');
+    note.textContent='Please copy the error details and share them with support.';
+    content.replaceChildren(heading,details,note);
+    modal.style.display='flex';
+  }
   // global error handler to capture runtime issues and show helpful message
   window.addEventListener('error', (ev)=>{
     console.error('Runtime error captured', ev.error || ev.message, ev);
-    try{ const modal = document.getElementById('modal'); const content = document.getElementById('modal-content'); if(modal && content){ content.innerHTML = `<h3>OpenPOS runtime error</h3><pre style="white-space:pre-wrap;max-height:200px;overflow:auto">${(ev.error&&ev.error.stack)?ev.error.stack:ev.message||ev.error||ev}</pre><p>Please copy the console error and share it.</p>`; modal.style.display='flex'; } }catch(e){}
+    showRuntimeError('OpenPOS runtime error',ev.error||ev.message);
   });
   // also listen for unhandledrejection
-  window.addEventListener('unhandledrejection', (ev)=>{ console.error('Unhandled promise rejection', ev.reason); try{ const modal = document.getElementById('modal'); const content = document.getElementById('modal-content'); if(modal && content){ content.innerHTML = `<h3>Unhandled promise rejection</h3><pre style="white-space:pre-wrap;max-height:200px;overflow:auto">${ev.reason && ev.reason.stack? ev.reason.stack : JSON.stringify(ev.reason)}</pre>`; modal.style.display='flex'; } }catch(e){} });
+  window.addEventListener('unhandledrejection', (ev)=>{
+    console.error('Unhandled promise rejection',ev.reason);
+    showRuntimeError('Unhandled promise rejection',ev.reason);
+  });
 
   await OpenPOSCloud.initialize();
   if(!OpenPOSCloud.enabled) await OpenPOSDB.openDB();
@@ -16,6 +42,7 @@
 // Utility to format currency according to setting
 async function formatMoney(value){ const curr = await OpenPOSDB.getSetting('currency') || 'USD'; const lang = await OpenPOSDB.getSetting('language') || navigator.language || 'en-US'; try{ const nf = new Intl.NumberFormat(lang, {style:'currency', currency: curr}); return nf.format(Number(value)); }catch(e){ // fallback
     const map = {USD:'$',EUR:'€',BDT:'৳'}; const sym = map[curr]||curr; return sym + parseFloat(value).toFixed(2); } }
+function escapeHtml(value){ return String(value ?? '').replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])); }
 
 // Initial UI state: show welcome. After Start -> check users count
 document.getElementById('start-setup').addEventListener('click', async ()=>{
@@ -101,7 +128,16 @@ const loginForm = document.getElementById('login-form'); loginForm.addEventListe
     return;
   }
   await OpenPOSAuth.login(f.get(OpenPOSCloud.enabled?'email':'username'),f.get('password')); await onLogin();
-}catch(err){ console.error('Authentication failed:',err); document.getElementById('auth-error').textContent=(OpenPOSCloud.enabled?'Authentication failed: ':'Login failed: ')+(err.message||err); } });
+}catch(err){
+  console.error('Authentication or workspace loading failed:',err);
+  if(OpenPOSCloud.enabled && OpenPOSCloud.isAuthenticated()){
+    refreshAuth();
+    nav.classList.remove('hidden');
+    showPostLoginError(err);
+  }else{
+    document.getElementById('auth-error').textContent=(OpenPOSCloud.enabled?'Authentication failed: ':'Login failed: ')+(err.message||err);
+  }
+} });
 // forgot password
 document.getElementById('forgot-pw').addEventListener('click', async ()=>{
   if(OpenPOSCloud.enabled){
@@ -135,11 +171,25 @@ async function onLogin(){
   const u = OpenPOSAuth.currentUser();
   refreshAuth();
   nav.classList.remove('hidden');
-  await loadSettings();
+  document.getElementById('auth-error').textContent='';
+  const appError=document.getElementById('app-error');
+  if(appError){ appError.hidden=true; appError.textContent=''; }
   showById('page-pos');
+  await loadSettings();
   await renderProducts();
   await renderCustomers();
+  await loadLatestSale();
   if(u && u.role === 'admin') await renderUsersList();
+}
+
+function showPostLoginError(error){
+  const message=error && typeof error.message==='string' ? error.message : String(error || 'Unknown error');
+  const appError=document.getElementById('app-error');
+  if(appError){
+    appError.hidden=false;
+    appError.textContent=`Signed in, but could not finish loading the workspace: ${message}`;
+  }
+  showById('page-pos');
 }
 function refreshAuth(){
   const u = OpenPOSAuth.currentUser();
@@ -235,10 +285,13 @@ async function renderStoreSwitcher(){
     try{
       OpenPOSCloud.setActiveStore(select.value);
       cart=[];
+      selectedCustomer=null;
+      document.getElementById('selected-customer').textContent='None';
       await loadSettings();
       await renderProducts();
       await renderCustomers();
       await renderCart();
+      await loadLatestSale();
     }catch(err){ alert('Could not switch store: '+(err.message||err)); }
   };
 }
@@ -266,7 +319,43 @@ nav.querySelectorAll('button').forEach(b=>b.addEventListener('click', ()=>{ cons
 
 // Products
 const productForm = document.getElementById('product-form'); const productsList = document.getElementById('products-list');
-async function renderProducts(){ const items = await OpenPOSDB.getAll('products'); productsList.innerHTML=''; for(const it of items){ const li=document.createElement('li'); li.dataset.id=it.id; li.innerHTML = `<span class="item-label">${it.name} ${it.category?'- '+it.category:''} — ${await formatMoney(it.price)}</span>`; const editBtn = document.createElement('button'); editBtn.textContent='Edit'; editBtn.style.marginLeft='8px'; editBtn.addEventListener('click', ()=>{ document.getElementById('product-id').value = it.id; productForm.elements['name'].value = it.name; productForm.elements['code'].value = it.code || ''; productForm.elements['category'].value = it.category || ''; productForm.elements['price'].value = it.price || 0; showById('page-products'); }); const delBtn = document.createElement('button'); delBtn.textContent='Delete'; delBtn.style.marginLeft='6px'; delBtn.addEventListener('click', async ()=>{ if(!confirm('Delete product '+it.name+'?')) return; try{ await OpenPOSDB.del('products', it.id); renderProducts(); }catch(err){ alert('Delete failed: '+(err.message||err)); } }); li.appendChild(editBtn); li.appendChild(delBtn); productsList.appendChild(li); } }
+async function renderProducts(){
+  const items = await OpenPOSDB.getAll('products');
+  productsList.replaceChildren();
+  for(const item of items){
+    const li=document.createElement('li');
+    li.dataset.id=item.id;
+    const label=document.createElement('span');
+    label.className='item-label';
+    label.textContent=`${item.name} ${item.category?'- '+item.category:''} — ${await formatMoney(item.price)}`;
+    li.appendChild(label);
+    const editBtn=document.createElement('button');
+    editBtn.textContent='Edit';
+    editBtn.style.marginLeft='8px';
+    editBtn.addEventListener('click',()=>{
+      document.getElementById('product-id').value=item.id;
+      productForm.elements['name'].value=item.name;
+      productForm.elements['code'].value=item.code||'';
+      productForm.elements['category'].value=item.category||'';
+      productForm.elements['price'].value=item.price||0;
+      showById('page-products');
+    });
+    const delBtn=document.createElement('button');
+    delBtn.textContent='Delete';
+    delBtn.style.marginLeft='6px';
+    delBtn.addEventListener('click',async()=>{
+      if(!confirm(`Delete product ${item.name}?`)) return;
+      try{
+        await OpenPOSDB.del('products',item.id);
+        await renderProducts();
+      }catch(err){
+        alert('Delete failed: '+(err.message||err));
+      }
+    });
+    li.append(editBtn,delBtn);
+    productsList.appendChild(li);
+  }
+}
 productForm.addEventListener('submit',async e=>{ e.preventDefault(); const f=new FormData(productForm); const id = f.get('id'); const name=f.get('name'); const code=f.get('code'); const category=f.get('category'); const price=parseFloat(f.get('price')||0);
     try{
       if(id){ // update existing
@@ -429,7 +518,7 @@ userForm.addEventListener('submit',async e=>{
 const productSearch = document.getElementById('product-search'); const productResults = document.getElementById('product-results'); const cartList = document.getElementById('cart-list'); const cartTotal = document.getElementById('cart-total'); let cart = []; async function searchProducts(q){ const items = await OpenPOSDB.getAll('products'); return items.filter(i=> (i.name||'').toLowerCase().includes(q.toLowerCase()) || (i.code||'').toLowerCase().includes(q.toLowerCase())); }
 productSearch.addEventListener('input', async ()=>{ const q=productSearch.value.trim(); productResults.innerHTML=''; if(!q) return; const results = await searchProducts(q); results.forEach(r=>{ const li = document.createElement('li'); li.textContent = `${r.name} — ${r.category||'--'} — ${r.price}`; li.addEventListener('click', ()=>{ addToCart(r); }); productResults.appendChild(li); }); });
 function addToCart(item){ const copy = {id:item.id,name:item.name,price:item.price,qty:1}; cart.push(copy); renderCart(); }
-async function renderCart(){ cartList.innerHTML=''; let subtotal=0; for(const [idx,c] of cart.entries()){ subtotal += c.price * c.qty; const li=document.createElement('li'); li.innerHTML = `${c.name} <strong>x${c.qty}</strong> — ${await formatMoney(c.price)}`; const btnMinus = document.createElement('button'); btnMinus.textContent='-'; btnMinus.style.marginLeft='8px'; btnMinus.addEventListener('click',()=>{ if(c.qty>1) c.qty--; else cart.splice(idx,1); renderCart(); }); const btnPlus = document.createElement('button'); btnPlus.textContent='+'; btnPlus.style.marginLeft='6px'; btnPlus.addEventListener('click',()=>{ c.qty++; renderCart(); }); li.appendChild(btnMinus); li.appendChild(btnPlus); cartList.appendChild(li); }
+async function renderCart(){ cartList.replaceChildren(); let subtotal=0; for(const [idx,c] of cart.entries()){ subtotal += c.price * c.qty; const li=document.createElement('li'); const quantity=document.createElement('strong'); quantity.textContent=`x${c.qty}`; li.append(document.createTextNode(`${c.name} `),quantity,document.createTextNode(` — ${await formatMoney(c.price)}`)); const btnMinus = document.createElement('button'); btnMinus.textContent='-'; btnMinus.style.marginLeft='8px'; btnMinus.addEventListener('click',()=>{ if(c.qty>1) c.qty--; else cart.splice(idx,1); renderCart(); }); const btnPlus = document.createElement('button'); btnPlus.textContent='+'; btnPlus.style.marginLeft='6px'; btnPlus.addEventListener('click',()=>{ c.qty++; renderCart(); }); li.appendChild(btnMinus); li.appendChild(btnPlus); cartList.appendChild(li); }
   // compute discount and tax
   const discountEl = document.getElementById('cart-discount'); const discountPercent = discountEl ? parseFloat(discountEl.value||0) : 0;
   const discountAmount = subtotal * (discountPercent/100);
@@ -456,19 +545,48 @@ let selectedCustomer=null; document.getElementById('select-customer').addEventLi
 // complete sale
 document.getElementById('complete-sale').addEventListener('click', async ()=>{
     if(cart.length===0) return alert('Cart is empty');
-    const subtotal = cart.reduce((s,c)=>s + (c.price * c.qty), 0);
-    const discountPercent = parseFloat(document.getElementById('cart-discount')?.value || 0);
-    const discountAmount = subtotal * (discountPercent/100);
-    const taxRate = parseFloat((await OpenPOSDB.getSetting('tax.rate')) || 0);
-    const taxable = Math.max(0, subtotal - discountAmount);
-    const taxAmount = taxable * (taxRate/100);
-    const total = parseFloat((taxable + taxAmount).toFixed(2));
-    const sale = { items: cart.map(c=>({id:c.id,name:c.name,price:c.price,qty:c.qty})), customer: selectedCustomer, subtotal: parseFloat(subtotal.toFixed(2)), discountPercent, discountAmount: parseFloat(discountAmount.toFixed(2)), taxRate, taxAmount: parseFloat(taxAmount.toFixed(2)), total, at: new Date().toISOString() };
-    await OpenPOSDB.add('sales', sale);
-    lastSale = sale;
-    cart = [];
-    renderCart();
-    alert('Sale recorded');
+    const receiptWindow=window.open('about:blank','_blank');
+    let sale;
+    try{
+      const subtotal=cart.reduce((sum,item)=>sum+item.price*item.qty,0);
+      const discountPercent=parseFloat(document.getElementById('cart-discount')?.value||0);
+      const discountAmount=subtotal*(discountPercent/100);
+      const taxRate=parseFloat((await OpenPOSDB.getSetting('tax.rate'))||0);
+      const taxable=Math.max(0,subtotal-discountAmount);
+      const taxAmount=taxable*(taxRate/100);
+      const total=parseFloat((taxable+taxAmount).toFixed(2));
+      sale={
+        items:cart.map(item=>({id:item.id,name:item.name,price:item.price,qty:item.qty})),
+        customer:selectedCustomer,
+        subtotal:parseFloat(subtotal.toFixed(2)),
+        discountPercent,
+        discountAmount:parseFloat(discountAmount.toFixed(2)),
+        taxRate,
+        taxAmount:parseFloat(taxAmount.toFixed(2)),
+        total,
+        at:new Date().toISOString()
+      };
+      await OpenPOSDB.add('sales',sale);
+    }catch(error){
+      if(receiptWindow&&!receiptWindow.closed) receiptWindow.close();
+      console.error('Sale could not be saved:',error);
+      alert('Sale could not be saved: '+(error.message||error));
+      return;
+    }
+    lastSale=sale;
+    cart=[];
+    selectedCustomer=null;
+    document.getElementById('selected-customer').textContent='None';
+    try{ await renderCart(); }
+    catch(error){ console.error('Sale saved, but the cart could not refresh:',error); }
+    updatePrintButtons();
+    let printed=false;
+    try{ printed=receiptWindow?await printReceipt(sale,{},receiptWindow):false; }
+    catch(error){
+      if(receiptWindow&&!receiptWindow.closed) receiptWindow.close();
+      console.error('Receipt could not be printed:',error);
+    }
+    alert(printed?'Sale recorded':'Sale recorded. Printing was blocked; use Print Last to print the receipt.');
   });
 
 // Settings: theme + language + currency + import/export
@@ -1528,7 +1646,7 @@ async function applyLanguage(lang){
     setInputPlaceholder('product-search', t.searchPlaceholder || 'Search product by name or code');
     // Customer label (preserve #selected-customer span)
     const custLabel = Array.from(document.querySelectorAll('.cart-actions label')).find(l=>l.querySelector('#selected-customer'));
-    if(custLabel){ const span = custLabel.querySelector('#selected-customer'); const cur = span?span.textContent:'None'; custLabel.innerHTML = `${t.customerLabel || 'Customer'}: <span id="selected-customer">${cur}</span>`; }
+    if(custLabel){ const cur=custLabel.querySelector('#selected-customer')?.textContent||'None'; const span=document.createElement('span'); span.id='selected-customer'; span.textContent=cur; custLabel.replaceChildren(document.createTextNode(`${t.customerLabel || 'Customer'}: `),span); }
     setText('#select-customer', t.selectCustomer || 'Select/Add');
     // total
     const totalSpan = document.getElementById('cart-total'); if(totalSpan && totalSpan.parentElement){ const parent = totalSpan.parentElement; const label = (t.totalLabel || 'Total') + ': '; if(parent.firstChild && parent.firstChild.nodeType === 3){ parent.firstChild.nodeValue = label; } else { parent.insertBefore(document.createTextNode(label), totalSpan); } }
@@ -1694,28 +1812,33 @@ barcodeFile.addEventListener('change', async (e)=>{ const f = e.target.files[0];
 
 // Live camera scanner
 let liveStream = null; let liveInterval = null;
-async function startLiveScanner(){ const modal = document.getElementById('modal'); const content = document.getElementById('modal-content'); content.innerHTML = `<h3>Live Barcode Scanner</h3><video id="scan-video" autoplay playsinline style="width:100%;max-width:480px;border-radius:8px"></video><div style="margin-top:8px"><button id="stop-scan">Stop</button></div>`; modal.style.display='flex'; const video = document.getElementById('scan-video'); try{ liveStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}); video.srcObject = liveStream; await video.play(); if('BarcodeDetector' in window){ const detector = new BarcodeDetector(); liveInterval = setInterval(async ()=>{ try{ const canvas = document.createElement('canvas'); canvas.width = video.videoWidth; canvas.height = video.videoHeight; const ctx = canvas.getContext('2d'); ctx.drawImage(video,0,0,canvas.width,canvas.height); const results = await detector.detect(canvas); if(results && results.length>0){ const code = results[0].rawValue; const items = await OpenPOSDB.getAll('products'); const p = items.find(x=>x.code===code); if(p){ addToCart(p); alert('Scanned: '+p.name); stopLiveScanner(); modal.style.display='none'; } else { alert('Scanned code: '+code+' (no product match)'); stopLiveScanner(); modal.style.display='none'; } } }catch(e){} },500); } else { alert('BarcodeDetector API not available in this browser'); }
+async function startLiveScanner(){ const modal = document.getElementById('modal'); const content = document.getElementById('modal-content'); content.innerHTML = `<h3>Live Barcode Scanner</h3><video id="scan-video" autoplay playsinline style="width:100%;max-width:480px;border-radius:8px"></video><div style="margin-top:8px"><button id="stop-scan">Stop</button></div>`; modal.style.display='flex'; const video = document.getElementById('scan-video'); try{ liveStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}); video.srcObject = liveStream; await video.play(); if('BarcodeDetector' in window){ const detector = new BarcodeDetector(); liveInterval = setInterval(async ()=>{ try{ const canvas = document.createElement('canvas'); canvas.width = video.videoWidth; canvas.height = video.videoHeight; const ctx = canvas.getContext('2d'); ctx.drawImage(video,0,0,canvas.width,canvas.height); const results = await detector.detect(canvas); if(results && results.length>0){ const code = results[0].rawValue; const items = await OpenPOSDB.getAll('products'); const p = items.find(x=>x.code===code); if(p){ addToCart(p); alert('Scanned: '+p.name); stopLiveScanner(); modal.style.display='none'; } else { alert('Scanned code: '+code+' (no product match)'); stopLiveScanner(); modal.style.display='none'; } } }catch(e){} },500); } else { stopLiveScanner(); modal.style.display='none'; alert('BarcodeDetector API not available in this browser'); return; }
     document.getElementById('stop-scan').addEventListener('click', ()=>{ stopLiveScanner(); modal.style.display='none'; });
   }catch(err){ alert('Camera access denied or unavailable'); modal.style.display='none'; }
 }
 function stopLiveScanner(){ if(liveInterval) clearInterval(liveInterval); if(liveStream){ liveStream.getTracks().forEach(t=>t.stop()); liveStream=null; } }
 
 // Receipt printing with business info and logo
-async function printReceipt(sale, opts={downloadPDF:false}){ const biz = {name:await OpenPOSDB.getSetting('biz.name')||'', email:await OpenPOSDB.getSetting('biz.email')||'', phone:await OpenPOSDB.getSetting('biz.phone')||'', address:await OpenPOSDB.getSetting('biz.address')||'', logo:await OpenPOSDB.getSetting('biz.logo')||''}; const items = sale.items || []; let html = `<html><head><meta charset="utf-8"><title>Receipt</title><style>body{font-family:Arial;padding:20px}header{display:flex;align-items:center;gap:12px}header img{max-width:80px;max-height:80px;border-radius:8px}h2{text-align:left;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:left}tfoot td{font-weight:700}</style></head><body>`;
-  html += `<header>${biz.logo?'<img src="'+biz.logo+'">':''}<div><h2>${biz.name||'OpenPOS'}</h2><div>${biz.address||''}</div><div>${biz.phone||''} ${biz.email?'- '+biz.email:''}</div></div></header>`;
-  html += `<div style="margin-top:12px">Time: ${sale.at||new Date().toISOString()}</div><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th></tr></thead><tbody>`; for(const it of items) html += `<tr><td>${it.name}</td><td>${it.qty}</td><td>${it.price}</td></tr>`; html += `</tbody><tfoot><tr><td></td><td>Subtotal</td><td>${(sale.subtotal !== undefined) ? sale.subtotal : (items.reduce((s,i)=>s + (i.price*i.qty),0)).toFixed(2)}</td></tr><tr><td></td><td>Discount</td><td>${(sale.discountAmount !== undefined) ? sale.discountAmount : (0).toFixed(2)}</td></tr><tr><td></td><td>Tax</td><td>${(sale.taxAmount !== undefined) ? sale.taxAmount : (0).toFixed(2)}</td></tr><tr><td></td><td>Total</td><td>${sale.total}</td></tr></tfoot></table></body></html>`;
-  const w = window.open('','_blank'); w.document.write(html); w.document.close(); if(opts.downloadPDF){ // guide user to save as PDF
+async function printReceipt(sale, opts={downloadPDF:false},targetWindow=null){ const biz = {name:await OpenPOSDB.getSetting('biz.name')||'', email:await OpenPOSDB.getSetting('biz.email')||'', phone:await OpenPOSDB.getSetting('biz.phone')||'', address:await OpenPOSDB.getSetting('biz.address')||'', logo:await OpenPOSDB.getSetting('biz.logo')||''}; const items = sale.items || []; let html = `<html><head><meta charset="utf-8"><title>Receipt</title><style>body{font-family:Arial;padding:20px}header{display:flex;align-items:center;gap:12px}header img{max-width:80px;max-height:80px;border-radius:8px}h2{text-align:left;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:left}tfoot td{font-weight:700}</style></head><body>`;
+  html += `<header>${biz.logo?'<img src="'+escapeHtml(biz.logo)+'">':''}<div><h2>${escapeHtml(biz.name||'OpenPOS')}</h2><div>${escapeHtml(biz.address)}</div><div>${escapeHtml(biz.phone)} ${biz.email?'- '+escapeHtml(biz.email):''}</div></div></header>`;
+  html += `<div style="margin-top:12px">Time: ${escapeHtml(sale.at||new Date().toISOString())}</div><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th></tr></thead><tbody>`; for(const it of items) html += `<tr><td>${escapeHtml(it.name)}</td><td>${escapeHtml(it.qty)}</td><td>${escapeHtml(it.price)}</td></tr>`; html += `</tbody><tfoot><tr><td></td><td>Subtotal</td><td>${escapeHtml((sale.subtotal !== undefined) ? sale.subtotal : (items.reduce((s,i)=>s + (i.price*i.qty),0)).toFixed(2))}</td></tr><tr><td></td><td>Discount</td><td>${escapeHtml((sale.discountAmount !== undefined) ? sale.discountAmount : (0).toFixed(2))}</td></tr><tr><td></td><td>Tax</td><td>${escapeHtml((sale.taxAmount !== undefined) ? sale.taxAmount : (0).toFixed(2))}</td></tr><tr><td></td><td>Total</td><td>${escapeHtml(sale.total)}</td></tr></tfoot></table></body></html>`;
+  const w=targetWindow||window.open('','_blank'); if(!w) return false; w.document.write(html); w.document.close(); if(opts.downloadPDF){ // guide user to save as PDF
     setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },200); } else { setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },200); }
+  return true;
 }
 
 // hook Print receipt button
 const printBtn = document.createElement('button'); printBtn.id='print-receipt-btn'; const pdfBtn = document.createElement('button'); pdfBtn.id='download-pdf-btn'; printBtn.style.marginLeft='8px'; pdfBtn.style.marginLeft='8px'; printBtn.textContent = 'Print Receipt'; pdfBtn.textContent = 'Download PDF';
 const cartActions = document.querySelector('.cart-actions'); if(cartActions) { cartActions.appendChild(printBtn); cartActions.appendChild(pdfBtn); }
-let lastSale = null; const completeSaleBtn = document.getElementById('complete-sale'); if(completeSaleBtn){ completeSaleBtn.addEventListener('click', async ()=>{ // existing handler also saves sale; capture last sale
-  // small delay to let add complete
-  setTimeout(async ()=>{ const sales = await OpenPOSDB.getAll('sales'); lastSale = sales[sales.length-1]; if(lastSale) printReceipt(lastSale); updatePrintButtons(); },300); }); }
+let lastSale = null;
+async function loadLatestSale(){
+  const sales=await OpenPOSDB.getAll('sales');
+  lastSale=sales.reduce((latest,sale)=>
+    !latest||Date.parse(sale.at)>Date.parse(latest.at)?sale:latest,null);
+  updatePrintButtons();
+}
 
-function updatePrintButtons(){ try{ if(cart.length===0){ printBtn.textContent = 'Print Last'; pdfBtn.textContent = 'Download Last'; } else { printBtn.textContent = 'Print Receipt'; pdfBtn.textContent = 'Download PDF'; } }catch(e){ console.error('updatePrintButtons error', e); }
+function updatePrintButtons(){ try{ if(cart.length===0&&lastSale){ printBtn.textContent = 'Print Last'; pdfBtn.textContent = 'Download Last'; } else { printBtn.textContent = 'Print Receipt'; pdfBtn.textContent = 'Download PDF'; } }catch(e){ console.error('updatePrintButtons error', e); }
 }
 
 // default labels
@@ -1736,18 +1859,81 @@ if(bizAddress){ bizAddress.addEventListener('blur', async ()=>{ await OpenPOSDB.
 
 // Reports: generate and export sales reports
 const reportFrom = document.getElementById('report-from'); const reportTo = document.getElementById('report-to'); const reportPreview = document.getElementById('report-preview');
-async function generateReport(){ const from = reportFrom && reportFrom.value ? new Date(reportFrom.value) : null; const to = reportTo && reportTo.value ? new Date(reportTo.value) : null; const sales = await OpenPOSDB.getAll('sales'); const filtered = sales.filter(s=>{ const d = new Date(s.at); if(from && d < from) return false; if(to){ const d2 = new Date(s.at); d2.setHours(23,59,59,999); if(d > d2) return false; } return true; }); let html = '<div><h3>Sales report</h3><table style="width:100%;border-collapse:collapse"><thead><tr><th>Date</th><th>Items</th><th>Total</th></tr></thead><tbody>'; let total=0; for(const s of filtered){ total += s.total||0; const items = (s.items||[]).map(i=>`${i.name} x${i.qty}`).join(', '); html += `<tr><td>${new Date(s.at).toLocaleString()}</td><td>${items}</td><td>${s.total}</td></tr>`; } html += `</tbody><tfoot><tr><td></td><td style="text-align:right;font-weight:700">Grand total</td><td style="font-weight:700">${total.toFixed(2)}</td></tr></tfoot></table></div>`; if(reportPreview) reportPreview.innerHTML = html; return {rows:filtered,total}; }
+async function generateReport(){
+  const from=reportFrom?.value?new Date(reportFrom.value):null;
+  const to=reportTo?.value?new Date(reportTo.value):null;
+  const end=to?new Date(to):null;
+  if(end) end.setHours(23,59,59,999);
+  const sales=await OpenPOSDB.getAll('sales');
+  const filtered=sales.filter(sale=>{
+    const date=new Date(sale.at);
+    if(from&&date<from) return false;
+    if(end&&date>end) return false;
+    return true;
+  }).sort((left,right)=>Date.parse(left.at)-Date.parse(right.at));
+  let total=0;
+  const wrapper=document.createElement('div');
+  const heading=document.createElement('h3');
+  heading.textContent='Sales report';
+  const table=document.createElement('table');
+  table.style.width='100%';
+  table.style.borderCollapse='collapse';
+  const header=document.createElement('thead');
+  const headerRow=document.createElement('tr');
+  for(const title of ['Date','Items','Total']){
+    const cell=document.createElement('th');
+    cell.textContent=title;
+    headerRow.appendChild(cell);
+  }
+  header.appendChild(headerRow);
+  const body=document.createElement('tbody');
+  for(const sale of filtered){
+    total+=Number(sale.total)||0;
+    const row=document.createElement('tr');
+    for(const value of [
+      new Date(sale.at).toLocaleString(),
+      (sale.items||[]).map(item=>`${item.name} x${item.qty}`).join(', '),
+      sale.total
+    ]){
+      const cell=document.createElement('td');
+      cell.textContent=String(value??'');
+      row.appendChild(cell);
+    }
+    body.appendChild(row);
+  }
+  const footer=document.createElement('tfoot');
+  const footerRow=document.createElement('tr');
+  footerRow.appendChild(document.createElement('td'));
+  const label=document.createElement('td');
+  label.textContent='Grand total';
+  label.style.textAlign='right';
+  label.style.fontWeight='700';
+  const amount=document.createElement('td');
+  amount.textContent=total.toFixed(2);
+  amount.style.fontWeight='700';
+  footerRow.append(label,amount);
+  footer.appendChild(footerRow);
+  table.append(header,body,footer);
+  wrapper.append(heading,table);
+  reportPreview?.replaceChildren(wrapper);
+  return {rows:filtered,total};
+}
 
 document.getElementById('generate-report').addEventListener('click', async ()=>{ await generateReport(); });
 
 document.getElementById('export-report-csv').addEventListener('click', async ()=>{ const {rows,total} = await generateReport(); const lines = ['date,items,total', ...rows.map(r=>`${new Date(r.at).toISOString()},"${(r.items||[]).map(i=>i.name+' x'+i.qty).join('; ')}",${r.total}`)]; const blob = new Blob([lines.join('\n')],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='sales-report.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),3000); });
 
-document.getElementById('export-report-pdf').addEventListener('click', async ()=>{ const {rows,total} = await generateReport(); let html = `<html><head><meta charset="utf-8"><title>Sales Report</title><style>body{font-family:Arial;padding:12px}table{width:100%;border-collapse:collapse}td,th{padding:6px;border:1px solid #ccc}</style></head><body><h2>Sales Report</h2><table><thead><tr><th>Date</th><th>Items</th><th>Total</th></tr></thead><tbody>`; for(const r of rows){ html += `<tr><td>${new Date(r.at).toLocaleString()}</td><td>${(r.items||[]).map(i=>i.name+' x'+i.qty).join(', ')}</td><td>${r.total}</td></tr>`; } html += `</tbody><tfoot><tr><td colspan="2" style="text-align:right;font-weight:700">Grand total</td><td style="font-weight:700">${total.toFixed(2)}</td></tr></tfoot></table></body></html>`; const w = window.open('','_blank'); w.document.write(html); w.document.close(); setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },200); });
+document.getElementById('export-report-pdf').addEventListener('click', async ()=>{ const {rows,total} = await generateReport(); let html = `<html><head><meta charset="utf-8"><title>Sales Report</title><style>body{font-family:Arial;padding:12px}table{width:100%;border-collapse:collapse}td,th{padding:6px;border:1px solid #ccc}</style></head><body><h2>Sales Report</h2><table><thead><tr><th>Date</th><th>Items</th><th>Total</th></tr></thead><tbody>`; for(const r of rows){ html += `<tr><td>${escapeHtml(new Date(r.at).toLocaleString())}</td><td>${(r.items||[]).map(i=>`${escapeHtml(i.name)} x${escapeHtml(i.qty)}`).join(', ')}</td><td>${escapeHtml(r.total)}</td></tr>`; } html += `</tbody><tfoot><tr><td colspan="2" style="text-align:right;font-weight:700">Grand total</td><td style="font-weight:700">${total.toFixed(2)}</td></tr></tfoot></table></body></html>`; const w = window.open('','_blank'); w.document.write(html); w.document.close(); setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },200); });
 
 if(OpenPOSCloud.enabled && !OpenPOSCloud.getError()){
   if(OpenPOSCloud.currentUser()){
     try{ await onLogin(); }
-    catch(err){ console.error('Could not open cloud workspace:',err); document.getElementById('auth-error').textContent='Could not open your workspace: '+(err.message||err); }
+    catch(err){
+      console.error('Could not open cloud workspace:',err);
+      refreshAuth();
+      nav.classList.remove('hidden');
+      showPostLoginError(err);
+    }
   }
 }
 

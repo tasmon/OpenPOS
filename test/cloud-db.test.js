@@ -38,12 +38,15 @@ test('browser cloud mode never opens IndexedDB and uses the authenticated record
   assert.deepEqual(await db.getById('products', 'record-1'), { id: 'record-1' });
   await db.del('products', 'record-1');
   await db.clearStore('products');
+  await db.setSetting('theme', 'dark');
 
   assert.deepEqual(calls.map(({ collection, method, id }) => [collection, method, id]), [
     ['products', 'POST', undefined],
     ['products', undefined, undefined],
     ['products', undefined, 'record-1'],
     ['products', 'DELETE', 'record-1'],
-    ['products', 'DELETE', undefined]
+    ['products', 'DELETE', undefined],
+    ['settings', 'PUT', 'theme']
   ]);
+  assert.deepEqual({ ...calls.at(-1).record }, { key: 'theme', value: 'dark' });
 });
