@@ -1,6 +1,6 @@
 {
   "name": "openpos",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Open-source point-of-sale app for web, Windows, and Linux",
   "author": {
     "name": "Tasmon Islam",
@@ -16,6 +16,7 @@
   "main": "desktop/main.cjs",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "dist": "electron-builder --publish never",
     "dist:win": "electron-builder --win nsis --publish never",
     "dist:linux": "electron-builder --linux AppImage deb --publish never"
