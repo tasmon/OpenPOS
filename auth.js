@@ -8,13 +8,13 @@ async function createUser(username,password,role='cashier',securityQA=[]){
   const u = {username,passwordHash:hash,role,securityQA,createdAt:new Date().toISOString()};
   return OpenPOSDB.add('users',u);
 }
-async function listUsers(){ return OpenPOSCloud?.enabled ? (currentUser() ? [currentUser()] : []) : OpenPOSDB.getAll('users'); }
-async function getUserByUsername(username){ const users = await listUsers(); return users.find(u=>u.username===username || u.email===username); }
+async function listUsers(){ return OpenPOSCloud?.enabled ? OpenPOSCloud.listMembers() : OpenPOSDB.getAll('users'); }
+async function getUserByUsername(username){ const users = await listUsers(); return users.find(u=>u.username===username || u.email===username || u.user_id===username); }
 
 async function login(username,password){
   if(OpenPOSCloud?.enabled){
     const user = await OpenPOSCloud.signIn(username,password);
-    return {id:user.id,username:user.email,email:user.email,role:'admin'};
+    return {id:user.id,username:user.email,email:user.email,role:OpenPOSCloud.membership?.role || null};
   }
   const u = await getUserByUsername(username); if(!u) throw new Error('Invalid credentials'); const hash = await hashPassword(password); if(hash===u.passwordHash){ sessionStorage.setItem('openpos_user',JSON.stringify({id:u.id,username:u.username,role:u.role})); return u; } throw new Error('Invalid credentials');
 }
@@ -23,7 +23,9 @@ async function logout(){ if(OpenPOSCloud?.enabled) return OpenPOSCloud.signOut()
 function currentUser(){
   if(OpenPOSCloud?.enabled){
     const user = OpenPOSCloud.currentUser();
-    return user ? {id:user.id,username:user.email,email:user.email,role:'admin'} : null;
+    if(!user) return null;
+    const role = OpenPOSCloud.membership?.role;
+    return {id:user.id,username:user.email,email:user.email,role:role === 'owner' || role === 'admin' ? 'admin' : role || null};
   }
   const s = sessionStorage.getItem('openpos_user'); return s?JSON.parse(s):null;
 }
@@ -50,7 +52,10 @@ async function resetPassword(username,answers,newPassword){ if(OpenPOSCloud?.ena
 async function hashSecurityAnswers(qa){ const out = []; for(const item of qa){ const h = await hashPassword(item.answer.toString().trim().toLowerCase()); out.push({q:item.q,answerHash:h}); } return out; }
 
 async function updateUser(username, changes={}){
-  if(OpenPOSCloud?.enabled) throw new Error('Web accounts are managed through email authentication');
+  if(OpenPOSCloud?.enabled){
+    if(changes.role) return OpenPOSCloud.updateMemberRole(username, changes.role);
+    throw new Error('Web accounts are managed through email authentication');
+  }
   const u = await getUserByUsername(username);
   if(!u) throw new Error('User not found');
   if(changes.username) u.username = changes.username;
@@ -59,6 +64,6 @@ async function updateUser(username, changes={}){
   return OpenPOSDB.put('users', u);
 }
 
-async function deleteUser(username){ if(OpenPOSCloud?.enabled) throw new Error('Web accounts are managed through email authentication'); const cur = currentUser(); if(cur && cur.username === username) throw new Error('Cannot delete the currently logged-in user'); const u = await getUserByUsername(username); if(!u) throw new Error('User not found'); const users = await listUsers(); const adminCount = users.filter(x=>x.role==='admin').length; if(u.role==='admin' && adminCount<=1) throw new Error('Cannot delete last admin'); return OpenPOSDB.del('users', u.id); }
+async function deleteUser(username){ if(OpenPOSCloud?.enabled){ const u=await getUserByUsername(username); if(!u) throw new Error('Team member not found'); if(u.user_id===currentUser()?.id) throw new Error('Cannot remove your own account'); return OpenPOSCloud.removeMember(u.user_id); } const cur = currentUser(); if(cur && cur.username === username) throw new Error('Cannot delete the currently logged-in user'); const u = await getUserByUsername(username); if(!u) throw new Error('User not found'); const users = await listUsers(); const adminCount = users.filter(x=>x.role==='admin').length; if(u.role==='admin' && adminCount<=1) throw new Error('Cannot delete last admin'); return OpenPOSDB.del('users', u.id); }
 
 window.OpenPOSAuth = {createUser,listUsers,getUserByUsername,login,signUp,logout,currentUser,verifySecurityAnswers,resetPassword,requestPasswordReset,hashSecurityAnswers,updateUser,deleteUser};

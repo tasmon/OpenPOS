@@ -12,8 +12,12 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="icon.png" alt="icon" class="logo">
-      <h1>OpenPOS</h1>
+      <img src="icon.png" alt="" class="logo">
+      <div><h1>OpenPOS</h1><span class="brand-caption">Point of sale</span></div>
+    </div>
+    <div id="store-switcher" class="store-switcher" hidden>
+      <span>Location</span>
+      <select id="active-store" aria-label="Active store"></select>
     </div>
     <nav id="main-nav" class="hidden">
       <button data-page="pos">POS</button>
@@ -42,40 +46,70 @@
   <main id="main">
     <!-- Welcome / Greeting / onboarding -->
     <section id="welcome" class="page center">
-      <div class="card">
-        <h2>Welcome to OpenPOS</h2>
-        <p>OpenPOS is a free, offline-capable point-of-sale app.</p>
-        <p class="download-links">
-          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS-Setup.exe">Download for Windows</a>
-          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS.AppImage">Download for Linux (AppImage)</a>
-          <a href="https://github.com/tasmon/OpenPOS/releases/latest">Other Linux package</a>
-        </p>
-        <div class="actions">
-          <button id="start-setup">Get Started</button>
-          <button id="learn-more">Learn More</button>
+      <div class="welcome-layout">
+        <div class="welcome-copy">
+          <span class="eyebrow">A better way to run your shop</span>
+          <h2>Every sale, one clear view.</h2>
+          <p>Manage products, customers, and checkout from a modern point-of-sale workspace. Use the web app with your team or download a private offline desktop app.</p>
+          <div class="actions">
+            <button id="start-setup">Continue with email</button>
+            <button id="learn-more" class="button-secondary">Learn more</button>
+          </div>
+          <p id="learn-more-brief" style="display:none">The web app syncs to your business account. Windows and Linux desktop builds run offline and keep their data on your device.</p>
         </div>
-        <p id="learn-more-brief" style="display:none">OpenPOS provides a simple, offline-capable point-of-sale application that runs from a single folder. Click "Learn More" for full details.</p>
+        <div class="welcome-downloads">
+          <span class="eyebrow">Offline desktop apps</span>
+          <h3>Choose your platform</h3>
+        <p class="download-links">
+          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS-Setup.exe">Windows installer <span>Download .exe</span></a>
+          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS.AppImage">Linux AppImage <span>Download .AppImage</span></a>
+          <a href="https://github.com/tasmon/OpenPOS/releases/latest">Other Linux packages <span>Browse all releases</span></a>
+        </p>
+        </div>
       </div>
     </section>
 
     <!-- Login / Create account (gated) -->
     <section id="auth-gate" class="page center" style="display:none">
-      <div class="card">
-        <h2 id="auth-title">Login</h2>
+      <div class="auth-card">
+        <div class="auth-aside">
+          <span class="eyebrow">OpenPOS workspace</span>
+          <h2>Sales in sync.<br>Teams in control.</h2>
+          <p>Sign in with your email to access your business and store locations from anywhere.</p>
+          <div class="auth-assurance"><span>01</span> Cloud-synced business data</div>
+          <div class="auth-assurance"><span>02</span> Separate roles for your team</div>
+          <div class="auth-assurance"><span>03</span> Multiple store locations</div>
+        </div>
+        <div class="auth-form-panel">
+        <h2 id="auth-title">Sign in</h2>
+        <p class="muted" id="auth-subtitle">Use your email address to continue.</p>
         <form id="login-form">
-          <input name="username" placeholder="Username" type="text" required>
-          <input name="password" placeholder="Password" type="password" autocomplete="current-password" required>
+          <label>Email address<input name="email" placeholder="you@business.com" type="email" autocomplete="email" required></label>
+          <label>Password<input name="password" placeholder="Password" type="password" autocomplete="current-password" required></label>
           <div class="row gap">
-            <button type="submit">Login</button>
-            <button type="button" id="show-create">Create account</button>
+            <button type="submit">Sign in</button>
+            <button type="button" id="show-create" class="button-secondary">Create account</button>
           </div>
         </form>
-        <div class="muted">Forgot password? <button id="forgot-pw">Reset</button></div>
+        <div class="muted auth-reset">Forgot password? <button id="forgot-pw" class="text-button">Send reset link</button></div>
         <p id="auth-error" class="muted" role="status" aria-live="polite"></p>
-        <p class="download-links">
-          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS-Setup.exe">Windows app</a>
-          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS.AppImage">Linux app</a>
-        </p>
+        <p class="auth-footnote">Prefer fully offline use? <a href="https://github.com/tasmon/OpenPOS/releases/latest">Download the desktop app</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="workspace-setup" class="page center" style="display:none">
+      <div class="card onboarding-card">
+        <span class="eyebrow">Business setup</span>
+        <h2>Create your workspace</h2>
+        <p class="muted">Set up your business and its first store. You can add more locations and invite your team later.</p>
+        <form id="workspace-form">
+          <label>Business name<input name="businessName" placeholder="e.g. Northstar Market" required maxlength="120"></label>
+          <label>First store name<input name="storeName" placeholder="e.g. Downtown" required maxlength="120"></label>
+          <button type="submit">Create workspace</button>
+        </form>
+        <p id="workspace-error" class="muted" role="status" aria-live="polite"></p>
+        <button id="workspace-signout" type="button" class="button-secondary">Sign out</button>
       </div>
     </section>
 
@@ -175,17 +209,19 @@
 
     <!-- Users -->
     <section id="page-users" class="page" style="display:none">
-      <h2>Users & Roles</h2>
+      <h2>Team & roles</h2>
+      <p class="muted" id="team-description">Invite staff with their own email login and assign the access they need.</p>
       <form id="user-form">
-        <input name="username" placeholder="Username" required>
+        <input name="username" placeholder="Username or email" required>
         <input name="password" placeholder="Password" type="password" required>
         <select name="role">
           <option value="admin">Admin</option>
           <option value="manager">Manager</option>
           <option value="cashier">Cashier</option>
         </select>
-        <button type="submit">Create User</button>
+        <button type="submit">Create user</button>
       </form>
+      <p id="invite-result" class="muted" role="status" aria-live="polite"></p>
       <ul id="users-list" class="list"></ul>
     </section>
 
@@ -257,6 +293,16 @@
         </select></label>
       <label>Tax rate (VAT %) : <input id="tax-rate" type="number" min="0" max="100" step="0.01" value="0" style="width:80px"></label>
       <p id="storage-mode-note" class="muted">Data is saved automatically in this app. Use backups to move or protect your data.</p>
+      <section id="stores-panel" class="settings-panel" hidden>
+        <h3>Store locations</h3>
+        <p class="muted">Add another outlet to this business. Team members can switch locations from the top bar.</p>
+        <form id="store-form">
+          <input name="name" placeholder="Store name" required maxlength="120">
+          <input name="address" placeholder="Address (optional)" maxlength="240">
+          <button type="submit">Add store</button>
+        </form>
+        <ul id="stores-list" class="list"></ul>
+      </section>
       <h3>Business / Receipt</h3>
       <label>Business name: <input id="biz-name" placeholder="Business name"></label>
       <label>Email: <input id="biz-email" placeholder="email@example.com" type="email"></label>
@@ -281,11 +327,11 @@
         <p>OpenPOS is a lightweight offline POS. This manual covers setup, day-to-day operations, backups, recovery, and troubleshooting.</p>
         <h3>Setup</h3>
         <ol>
-          <li>On the website, create an account with your email and confirm the address. On the Windows/Linux app, create a local account to get started offline.</li>
+          <li>On the website, create an account with your email and confirm the address, then create a business and first store. Windows/Linux desktop apps use local accounts and work offline.</li>
           <li>Open Settings to choose Theme, Language, and Currency. These settings persist across sessions.</li>
         </ol>
         <h3>Users & Roles</h3>
-        <p>Create users from the Users page (admins can create managers and cashiers). Roles control access; only admins can manage users and settings.</p>
+        <p>Owners and admins invite staff by email from Team & roles. Each person has a separate account; managers, cashiers, admins, and owners have distinct permissions. Owners and admins can add store locations in Settings.</p>
         <h3>Products & Categories</h3>
         <ol>
           <li>Go to Products, fill name, SKU, category and price, then Add.</li>
@@ -302,9 +348,9 @@
         </ol>
         <h3>Backups & Recovery</h3>
         <p>Use Settings → Export Backup to download a JSON backup. Export can be encrypted with a password. To restore, use Import Backup and provide the password if encrypted.</p>
-        <p>Website accounts use email password reset. Desktop accounts use local security questions.</p>
+        <p>Website accounts use email password reset. Website business records are stored in Supabase, not in browser IndexedDB. Desktop accounts use local storage and local security questions.</p>
         <h3>PWA & Install</h3>
-        <p>When run from GitHub Pages the browser will offer to install the app. Installing gives a standalone window and better offline caching.</p>
+        <p>The web app is hosted at pos.linkcore.xyz. Windows/Linux desktop packages are available from the GitHub Releases page and keep data on that device.</p>
         <h3>Troubleshooting</h3>
         <ul>
           <li>Website data syncs to your signed-in account. Desktop data stays on that computer; export a backup regularly to move or protect it.</li>
@@ -320,11 +366,11 @@
       <p>OpenPOS - free Open Source Point of Sale software</p>
       <p>Developed by: <strong>Tasmon Islam</strong></p>
       <p>Email: <strong>tasmon@outlook.com</strong></p>
-      <p>Version: <strong>3.1.0</strong></p>
+      <p>Version: <strong>3.2.0</strong></p>
       <h3>Technologies used</h3>
       <ul>
         <li>Vanilla HTML/CSS/JavaScript (zero-build)</li>
-        <li>IndexedDB for local storage</li>
+        <li>Supabase cloud storage for web accounts; local storage for offline desktop builds</li>
         <li>Web Crypto API for hashing and optional encryption</li>
         <li>Service Worker & Web App Manifest for PWA install</li>
         <li>File download / import for backups and recovery</li>
