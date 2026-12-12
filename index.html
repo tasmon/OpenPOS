@@ -13,7 +13,7 @@
   <header class="topbar">
     <div class="brand">
       <img src="icon.png" alt="" class="logo">
-      <div><h1>OpenPOS</h1><span class="brand-caption">Point of sale</span></div>
+      <div><h1>OpenPOS</h1><span id="brand-caption" class="brand-caption">Cloud point of sale</span></div>
     </div>
     <div id="store-switcher" class="store-switcher" hidden>
       <span>Location</span>
@@ -48,23 +48,34 @@
     <section id="welcome" class="page center">
       <div class="welcome-layout">
         <div class="welcome-copy">
-          <span class="eyebrow">A better way to run your shop</span>
-          <h2>Every sale, one clear view.</h2>
-          <p>Manage products, customers, and checkout from a modern point-of-sale workspace. Use the web app with your team or download a private offline desktop app.</p>
+          <div id="desktop-edition-mark" class="desktop-edition-mark" hidden>
+            <img src="icon.png" alt="OpenPOS Desktop">
+            <div><strong>OpenPOS Desktop</strong><span>Private · Offline · On your device</span></div>
+          </div>
+          <span id="welcome-eyebrow" class="eyebrow">A better way to run your shop</span>
+          <h2 id="welcome-title">Every sale, one clear view.</h2>
+          <p id="welcome-description">Manage products, customers, and checkout from a modern point-of-sale workspace. Use the web app with your team or download a private offline desktop app.</p>
           <div class="actions">
             <button id="start-setup">Continue with email</button>
             <button id="learn-more" class="button-secondary">Learn more</button>
           </div>
           <p id="learn-more-brief" style="display:none">The web app syncs to your business account. Windows and Linux desktop builds run offline and keep their data on your device.</p>
         </div>
-        <div class="welcome-downloads">
-          <span class="eyebrow">Offline desktop apps</span>
-          <h3>Choose your platform</h3>
-        <p class="download-links">
-          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS-Setup.exe">Windows installer <span>Download .exe</span></a>
-          <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS.AppImage">Linux AppImage <span>Download .AppImage</span></a>
-          <a href="https://github.com/tasmon/OpenPOS/releases/latest">Other Linux packages <span>Browse all releases</span></a>
-        </p>
+        <div id="welcome-downloads" class="welcome-downloads">
+          <div class="desktop-download-brand">
+            <img src="icon.png" alt="">
+            <div><strong>OpenPOS Desktop</strong><span>Offline point of sale</span></div>
+          </div>
+          <p class="desktop-download-note">Keep sales and stock on your computer. No online account or internet connection is required.</p>
+          <div class="download-links">
+            <a class="platform-download" href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS-Setup.exe">
+              <span class="platform-icon" aria-hidden="true">Win</span><span class="platform-copy"><strong>Windows</strong><small>Installer · .exe</small></span><span class="download-action">Download</span>
+            </a>
+            <a class="platform-download" href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS.AppImage">
+              <span class="platform-icon" aria-hidden="true">Linux</span><span class="platform-copy"><strong>Linux</strong><small>AppImage · portable</small></span><span class="download-action">Download</span>
+            </a>
+            <a class="all-releases-link" href="https://github.com/tasmon/OpenPOS/releases/latest">Debian package and all releases <span>View release files →</span></a>
+          </div>
         </div>
       </div>
     </section>
@@ -336,61 +347,82 @@
 
     <!-- Help -->
     <section id="page-help" class="page" style="display:none">
-      <h2>Help — User Manual</h2>
-      <div class="card small">
-        <h3>Overview</h3>
-        <p>OpenPOS is a lightweight offline POS. This manual covers setup, day-to-day operations, backups, recovery, and troubleshooting.</p>
-        <h3>Setup</h3>
+      <h2>Help & user guide</h2>
+      <article class="card small help-card">
+        <p class="help-intro">A quick guide to setting up OpenPOS, taking sales, and keeping your data safe.</p>
+        <section class="edition-content" data-edition="web">
+          <h3>Get started on the web</h3>
+          <ol>
+            <li>Create an account with your email address and password. OpenPOS does not send email or verify that address. Save the recovery codes shown after signup; each code can reset the password once.</li>
+            <li>Create your business and first store. Products, customers, sales, and settings are saved to your cloud workspace and are available when you sign in on another device.</li>
+            <li>Invite teammates from <strong>Users</strong> by creating a link and sharing it yourself. Owners and admins can add store locations in <strong>Settings</strong>.</li>
+          </ol>
+        </section>
+        <section class="edition-content" data-edition="desktop" hidden>
+          <h3>Get started in OpenPOS Desktop</h3>
+          <ol>
+            <li>Create a local username and password. Desktop accounts are separate from web accounts; no email or internet connection is needed.</li>
+            <li>Choose at least two security-question answers for local password recovery, then sign in with that username and password.</li>
+            <li>Your data stays on this computer. Use <strong>Settings → Export Backup</strong> before moving to another device or reinstalling the app.</li>
+          </ol>
+        </section>
+        <h3>Products, customers, and checkout</h3>
         <ol>
-          <li>On the website, create an account with your email address and save the recovery codes shown once, then create a business and first store. OpenPOS does not send emails or verify the address. Windows/Linux desktop apps use local accounts and work offline.</li>
-          <li>Open Settings to choose Theme and Language. Choose a listed currency or add a custom currency code and symbol; the symbol appears before amounts. These settings persist across sessions.</li>
+          <li>Add products with a name, optional SKU/category, and price from <strong>Products</strong>. Import or export product and customer lists with CSV files.</li>
+          <li>In <strong>Checkout</strong>, search for a product, adjust quantities, optionally select a customer, and apply a discount. Tax is configured in <strong>Settings</strong>.</li>
+          <li>Select <strong>Complete Sale</strong> to save the transaction. Use <strong>Print Receipt</strong> or <strong>Download PDF</strong> for a receipt; use <strong>Reports</strong> to filter sales by date and export CSV/PDF.</li>
         </ol>
-        <h3>Users & Roles</h3>
-        <p>Owners and admins invite staff by email from Team & roles. Each person has a separate account; managers, cashiers, admins, and owners have distinct permissions. Owners and admins can add store locations in Settings.</p>
-        <h3>Products & Categories</h3>
-        <ol>
-          <li>Go to Products, fill name, SKU, category and price, then Add.</li>
-          <li>Use the search box in Checkout to find items by name or SKU.</li>
-          <li>Products export and import with Backups.</li>
-        </ol>
-        <h3>Customers</h3>
-        <p>Add customers to the Customers page. When checking out, click Select/Add to choose or create a customer for the sale.</p>
-        <h3>Checkout</h3>
-        <ol>
-          <li>Search or tap a product to add to cart.</li>
-          <li>Update quantities using the cart controls, then Complete Sale to record the transaction.</li>
-          <li>Sales are saved automatically and included in backups.</li>
-        </ol>
-        <h3>Backups & Recovery</h3>
-        <p>Use Settings → Export Backup to download a JSON backup. Export can be encrypted with a password. To restore, use Import Backup and provide the password if encrypted.</p>
-        <p>Web accounts use an email address as the login name; no email is sent or verified. Keep the one-time recovery codes safe to reset the password. Web business records are stored in the cloud database, not in browser IndexedDB. Desktop accounts use local storage and local security questions.</p>
-        <h3>PWA & Install</h3>
-        <p>The web app is hosted at pos.linkcore.xyz. Windows/Linux desktop packages are available from the GitHub Releases page and keep data on that device.</p>
+        <h3>Settings, receipts, and backups</h3>
+        <p>Choose a theme and language, then select a listed currency or add a custom currency name/code and symbol. Add business contact details and a logo in Settings to print them on receipts. Use <strong>Export Backup</strong> to download your data; you can protect the JSON backup with a password. Use <strong>Import Backup</strong> to restore it.</p>
+        <section class="edition-content" data-edition="web">
+          <h3>Web account recovery</h3>
+          <p>Choose <strong>Use a recovery code</strong> on the sign-in screen and enter your email, unused recovery code, and a new password. Keep remaining codes somewhere private.</p>
+        </section>
+        <section class="edition-content" data-edition="desktop" hidden>
+          <h3>Desktop account recovery</h3>
+          <p>From the sign-in screen, choose password recovery and answer the security questions you saved for that local account.</p>
+        </section>
         <h3>Troubleshooting</h3>
         <ul>
-          <li>Website data syncs to your signed-in account. Desktop data stays on that computer; export a backup regularly to move or protect it.</li>
-          <li>If the service worker blocks updates, open DevTools → Application → Service Workers and unregister, then reload.</li>
-          <li>If camera scanning fails, ensure the page is served over HTTPS (or localhost) and the browser has camera permission.</li>
+          <li>If web changes do not appear on another device, confirm you are signed into the same account and selected the intended store.</li>
+          <li>If a backup is encrypted, you must remember its password; it cannot be recovered by OpenPOS.</li>
+          <li>Camera barcode scanning requires a supported browser and camera permission. On the web, use HTTPS; desktop image scanning may be available depending on the installed browser engine.</li>
         </ul>
-      </div>
+      </article>
     </section>
 
     <!-- About -->
     <section id="page-about" class="page" style="display:none">
-      <h2>About</h2>
-      <p>OpenPOS - free Open Source Point of Sale software</p>
-      <p>Developed by: <strong>Tasmon Islam</strong></p>
-      <p>Email: <strong>tasmon@outlook.com</strong></p>
-      <p>Version: <strong>3.2.0</strong></p>
-      <h3>Technologies used</h3>
-      <ul>
-        <li>Vanilla HTML/CSS/JavaScript (zero-build)</li>
-        <li>Managed cloud storage for web accounts; local storage for offline desktop builds</li>
-        <li>Web Crypto API for hashing and optional encryption</li>
-        <li>Service Worker & Web App Manifest for PWA install</li>
-        <li>File download / import for backups and recovery</li>
-      </ul>
-      <p>License: GNU General Public License v3.0</p>
+      <h2>About OpenPOS</h2>
+      <article class="card small about-card">
+        <div class="about-brand">
+          <img src="icon.png" alt="OpenPOS logo">
+          <div><h3>OpenPOS</h3><p>Point of sale for independent shops</p></div>
+        </div>
+        <p>OpenPOS helps small businesses manage products, customers, checkout, receipts, and sales reports. Choose the web edition for cloud-synced workspaces and multiple stores, or OpenPOS Desktop for private, offline use on one computer.</p>
+        <div class="about-facts">
+          <div><span>Version</span><strong>3.2.0</strong></div>
+          <div><span>License</span><strong>GNU GPL v3.0</strong></div>
+          <div><span>Source code</span><a href="https://github.com/tasmon/OpenPOS">GitHub repository</a></div>
+        </div>
+        <section class="edition-content" data-edition="web">
+          <h3>Web edition</h3>
+          <p>Hosted at <a href="https://pos.linkcore.xyz">pos.linkcore.xyz</a>. Business data is stored in the cloud workspace. Email addresses are account identifiers only; OpenPOS does not send or verify email.</p>
+        </section>
+        <section class="edition-content" data-edition="desktop" hidden>
+          <h3>OpenPOS Desktop</h3>
+          <p>Windows and Linux desktop editions run locally and work without an online account. Your data stays on the device; use backups to move it to another computer.</p>
+        </section>
+        <h3>Built with</h3>
+        <ul>
+          <li>HTML, CSS, and JavaScript for the application interface</li>
+          <li>Vercel API functions and Neon PostgreSQL for web accounts and cloud workspaces</li>
+          <li>Electron and IndexedDB for the offline desktop application</li>
+          <li>Web Crypto for password hashing and optional backup encryption</li>
+          <li>Service worker and web app manifest for installable web use</li>
+        </ul>
+        <p class="about-credit">Created by Tasmon Islam · Open source under the GNU General Public License v3.0.</p>
+      </article>
     </section>
   </main>
 

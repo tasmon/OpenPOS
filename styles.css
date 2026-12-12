@@ -144,11 +144,46 @@ button:disabled { opacity:.55; cursor:not-allowed; transform:none; }
 .welcome-copy > p { max-width:570px; color:var(--muted); font-size:1.06rem; }
 .welcome-copy .actions { margin-top:28px; }
 .welcome-downloads { padding:clamp(24px, 4vw, 42px); background:var(--surface-soft); }
-.welcome-downloads h3 { margin:4px 0 20px; letter-spacing:-.035em; }
 .download-links { display:grid; gap:10px; margin:0; }
 .download-links a { display:flex; flex-direction:column; gap:2px; padding:14px 15px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--fg); font-weight:700; text-decoration:none; }
 .download-links a span { color:var(--muted); font-size:.76rem; font-weight:500; }
 .download-links a:hover { border-color:var(--accent); color:var(--accent); }
+.desktop-download-brand, .desktop-edition-mark { display:flex; align-items:center; gap:12px; }
+.desktop-download-brand img { width:52px; height:52px; border-radius:14px; }
+.desktop-download-brand strong, .desktop-download-brand span, .desktop-edition-mark strong, .desktop-edition-mark span { display:block; }
+.desktop-download-brand strong { font-size:1.13rem; letter-spacing:-.03em; }
+.desktop-download-brand span, .desktop-edition-mark span { color:var(--muted); font-size:.82rem; }
+.desktop-download-note { margin:15px 0 18px; color:var(--muted); font-size:.9rem; }
+.download-links a.platform-download { flex-direction:row; align-items:center; gap:12px; padding:12px; }
+.platform-icon { display:grid; width:42px; height:42px; flex:none; place-items:center; border-radius:11px; background:color-mix(in srgb, var(--accent) 12%, var(--surface)); color:var(--accent)!important; font-size:.7rem!important; font-weight:800!important; }
+.platform-copy { display:grid; flex:1; gap:2px; }
+.platform-copy strong { color:var(--fg); font-size:.9rem; }
+.platform-copy small { color:var(--muted); font-size:.74rem; font-weight:500; }
+.download-links a span.download-action { color:var(--accent); font-size:.78rem; font-weight:750; }
+.download-links a.all-releases-link { display:flex; flex-direction:row; justify-content:space-between; border:0; background:transparent; color:var(--muted); font-size:.8rem; }
+.download-links a.all-releases-link span { color:var(--accent); }
+.desktop-edition-mark { margin-bottom:22px; }
+.desktop-edition-mark img { width:64px; height:64px; border-radius:18px; box-shadow:0 10px 24px color-mix(in srgb, var(--accent) 20%, transparent); }
+.desktop-edition-mark strong { margin-bottom:3px; font-size:1.15rem; }
+.desktop-edition .brand-caption { color:var(--accent); font-weight:700; }
+.desktop-edition .welcome-layout { grid-template-columns:1fr; max-width:860px; }
+.desktop-edition #welcome-downloads { display:none; }
+.desktop-edition #desktop-edition-mark[hidden] { display:none; }
+.desktop-edition-mark[hidden] { display:none!important; }
+.edition-content[hidden] { display:none!important; }
+.help-card h3 { margin:26px 0 8px; }
+.help-card h3:first-of-type { margin-top:12px; }
+.help-card li { margin:7px 0; padding-left:3px; }
+.help-intro { color:var(--muted); font-size:1.02rem; }
+.about-brand { display:flex; align-items:center; gap:18px; margin-bottom:22px; }
+.about-brand img { width:76px; height:76px; border-radius:20px; box-shadow:0 10px 25px color-mix(in srgb, var(--accent) 16%, transparent); }
+.about-brand h3 { margin:0; font-size:1.55rem; letter-spacing:-.04em; }
+.about-brand p { margin:3px 0 0; color:var(--muted); }
+.about-facts { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin:22px 0; }
+.about-facts > div { display:grid; gap:3px; padding:13px; border:1px solid var(--line); border-radius:12px; background:var(--surface-soft); }
+.about-facts span { color:var(--muted); font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; }
+.about-facts strong, .about-facts a { font-size:.88rem; }
+.about-credit { margin-top:24px; padding-top:16px; border-top:1px solid var(--line); color:var(--muted); font-size:.84rem; }
 .onboarding-card { max-width:600px; }
 .onboarding-card p { margin:0 0 20px; }
 .onboarding-card form { margin-top:20px; }
@@ -195,4 +230,5 @@ small { color:var(--muted); }
   .welcome-copy h2 { font-size:2.5rem; }
   .welcome-downloads { padding:24px; }
   .list li { align-items:flex-start; flex-wrap:wrap; }
+  .desktop-edition .brand-caption { display:block; font-size:.65rem; }
 }

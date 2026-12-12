@@ -7,7 +7,8 @@ function createWindow(){
     height:820,
     minWidth:900,
     minHeight:600,
-    title:'OpenPOS',
+    title:'OpenPOS Desktop',
+    icon:path.join(__dirname,'..','icon.png'),
     webPreferences:{
       contextIsolation:true,
       nodeIntegration:false,

@@ -38,6 +38,28 @@
   if(!OpenPOSCloud.enabled) await OpenPOSDB.openDB();
   const pages = document.querySelectorAll('.page'); function showById(id){ pages.forEach(p=>p.style.display = p.id===id ? 'block' : 'none'); }
   const nav = document.getElementById('main-nav'); const loginBtn = document.getElementById('login-btn'); const currentUserSpan = document.getElementById('current-user'); const userAreaEl = document.getElementById('user-area');
+  const isDesktopEdition=location.protocol==='file:';
+  document.documentElement.classList.toggle('desktop-edition',isDesktopEdition);
+  document.querySelectorAll('.edition-content').forEach(section=>{
+    section.hidden=section.dataset.edition!==(isDesktopEdition?'desktop':'web');
+  });
+  if(isDesktopEdition){
+    document.title='OpenPOS Desktop';
+    document.getElementById('brand-caption').textContent='Offline desktop edition';
+    document.getElementById('welcome-eyebrow').textContent='OpenPOS Desktop · Offline';
+    document.getElementById('welcome-title').textContent='Your shop. Your device.';
+    document.getElementById('welcome-description').textContent='A complete point of sale for your computer. Manage products, customers, checkout, and reports without an online account; your data stays on this device.';
+    document.getElementById('start-setup').textContent='Start OpenPOS Desktop';
+    document.getElementById('desktop-edition-mark').hidden=false;
+    document.getElementById('welcome-downloads').hidden=true;
+    document.querySelector('.auth-aside .eyebrow').textContent='OpenPOS Desktop';
+    document.querySelector('.auth-aside h2').textContent='Your shop. Your device.';
+    document.querySelector('.auth-aside p').textContent='Sign in to your local account. No email or internet connection is required.';
+    const assurances=document.querySelectorAll('.auth-assurance');
+    ['Works without internet','Data stays on this computer','Local account recovery'].forEach((text,index)=>{
+      if(assurances[index]?.lastChild) assurances[index].lastChild.textContent=text;
+    });
+  }
 
 // Utility to format currency according to setting
 async function formatMoney(value){
@@ -122,6 +144,7 @@ document.getElementById('team-description').textContent='Create a link for each 
   identity.closest('label').childNodes[0].nodeValue='Username';
   document.getElementById('auth-title').textContent='Login';
   document.getElementById('auth-subtitle').textContent='Sign in to your offline desktop account.';
+  document.getElementById('forgot-pw').textContent='Answer security questions';
   document.getElementById('storage-mode-note').textContent='Data is saved automatically on this computer. Use Export Backup to move or protect your data.';
 }
 const showCreateBtn = document.getElementById('show-create'); if(showCreateBtn){ showCreateBtn.addEventListener('click', ()=>{
@@ -1645,8 +1668,8 @@ async function applyLanguage(lang){
     // nav
     const navBtns = document.querySelectorAll('#main-nav button'); navBtns.forEach((b,i)=>{ if(t.nav && t.nav[i]) b.textContent = t.nav[i]; });
     // welcome / header
-    setText('#welcome h2', t.welcomeTitle || 'Welcome to OpenPOS');
-    setText('#start-setup', t.getStarted || 'Get Started');
+    setText('#welcome h2', isDesktopEdition ? 'Your shop. Your device.' : (t.welcomeTitle || 'Welcome to OpenPOS'));
+    setText('#start-setup', isDesktopEdition ? 'Start OpenPOS Desktop' : (t.getStarted || 'Get Started'));
     setText('#learn-more', t.learnMore || 'Learn More');
     setText('#login-btn', t.login || 'Login');
     setText('#show-create', t.createAccount || 'Create account');
@@ -1855,10 +1878,13 @@ if(location.protocol!=='file:' && 'serviceWorker' in navigator){ navigator.servi
 
 // Learn More modal
 const learnBtn = document.getElementById('learn-more'); if(learnBtn){ learnBtn.addEventListener('click', ()=>{
-  const modal = document.getElementById('modal'); const content = document.getElementById('modal-content'); content.innerHTML = `<h3>About OpenPOS</h3>
-    <p>The web app syncs business data to a managed cloud database and supports multiple store locations with separate team roles. Windows and Linux desktop editions work offline and store their data locally. Key features include:</p>
-    <ul><li>Products, customers, checkout, receipts, and reports</li><li>Email sign-in, team invitations, and role-based access</li><li>Multiple outlets under one business account</li><li>Theme, language, and currency settings</li><li>CSV import/export, portable backups, and optional backup encryption</li><li>Printable receipts and barcode scanning where supported</li></ul>
-    <p>For developers: the source is plain HTML/CSS/JS using Web Crypto for hashing and AES-GCM for optional backup encryption.</p>`; modal.style.display='flex'; }); }
+  const modal=document.getElementById('modal');
+  const content=document.getElementById('modal-content');
+  content.innerHTML=isDesktopEdition
+    ? `<h3>OpenPOS Desktop</h3><p>A private, offline point of sale for Windows and Linux. Your products, customers, sales, and settings stay on this computer.</p><ul><li>Local accounts with security-question password recovery</li><li>Products, customers, checkout, discounts, tax, receipts, and reports</li><li>CSV tools, custom currency symbols, and portable backups</li></ul><p>Export a backup before moving your data to another computer.</p>`
+    : `<h3>OpenPOS Web</h3><p>A cloud-connected point of sale for businesses that need access across devices and store locations.</p><ul><li>Email-address sign-in; OpenPOS does not send or verify email</li><li>Cloud workspace with team roles and multiple stores</li><li>Products, customers, checkout, discounts, tax, receipts, and reports</li><li>CSV tools, custom currency symbols, and portable backups</li></ul><p>Save your one-time recovery codes when you create your account.</p>`;
+  modal.style.display='flex';
+}); }
 
 // Modal close
 const modalClose = document.getElementById('modal-close'); if(modalClose) modalClose.addEventListener('click', ()=>{ document.getElementById('modal').style.display='none'; });

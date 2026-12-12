@@ -30,7 +30,7 @@
   },
   "build": {
     "appId": "xyz.linkcore.openpos",
-    "productName": "OpenPOS",
+    "productName": "OpenPOS Desktop",
     "directories": {
       "output": "dist"
     },
@@ -44,12 +44,14 @@
       "manifest.json",
       "service-worker.js",
       "icon.png",
+      "icon.ico",
       "desktop/main.cjs",
       "products-sample.csv",
       "customers-sample.csv",
       "!node_modules/@neondatabase/**"
     ],
     "win": {
+      "icon": "icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -63,9 +65,11 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "shortcutName": "OpenPOS Desktop"
     },
     "linux": {
+      "icon": "512x512.png",
       "target": [
         {
           "target": "AppImage",
