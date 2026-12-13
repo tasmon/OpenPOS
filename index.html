@@ -3,13 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0b76ef">
+  <meta name="theme-color" content="#176ca1">
   <title>OpenPOS</title>
   <link rel="icon" href="icon.png">
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="app-loading">
+  <div id="startup-screen" class="startup-screen" role="status" aria-live="polite">
+    <img src="icon.png" alt="">
+    <strong>OpenPOS</strong>
+    <span>Opening your workspace…</span>
+  </div>
   <header class="topbar">
     <div class="brand">
       <img src="icon.png" alt="" class="logo">
@@ -104,7 +109,17 @@
         </form>
         <div class="muted auth-reset">Forgot password? <button id="forgot-pw" class="text-button">Use a recovery code</button></div>
         <p id="auth-error" class="muted" role="status" aria-live="polite"></p>
-        <p class="auth-footnote">Prefer fully offline use? <a href="https://github.com/tasmon/OpenPOS/releases/latest">Download the desktop app</a>.</p>
+        <div class="auth-downloads">
+          <div class="auth-download-intro">
+            <img src="icon.png" alt="">
+            <div><strong>OpenPOS Desktop</strong><span>Private and offline on your computer</span></div>
+          </div>
+          <div class="auth-download-links">
+            <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS-Setup.exe">Windows installer</a>
+            <a href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS.AppImage">Linux AppImage</a>
+            <a href="https://github.com/tasmon/OpenPOS/releases/latest">All downloads</a>
+          </div>
+        </div>
         </div>
       </div>
     </section>

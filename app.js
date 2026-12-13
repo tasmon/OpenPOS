@@ -26,11 +26,13 @@
   // global error handler to capture runtime issues and show helpful message
   window.addEventListener('error', (ev)=>{
     console.error('Runtime error captured', ev.error || ev.message, ev);
+    document.body.classList.remove('app-loading');
     showRuntimeError('OpenPOS runtime error',ev.error||ev.message);
   });
   // also listen for unhandledrejection
   window.addEventListener('unhandledrejection', (ev)=>{
     console.error('Unhandled promise rejection',ev.reason);
+    document.body.classList.remove('app-loading');
     showRuntimeError('Unhandled promise rejection',ev.reason);
   });
 
@@ -40,6 +42,9 @@
   const nav = document.getElementById('main-nav'); const loginBtn = document.getElementById('login-btn'); const currentUserSpan = document.getElementById('current-user'); const userAreaEl = document.getElementById('user-area');
   const isDesktopEdition=location.protocol==='file:';
   document.documentElement.classList.toggle('desktop-edition',isDesktopEdition);
+  const startupScreen=document.getElementById('startup-screen');
+  startupScreen.querySelector('strong').textContent=isDesktopEdition?'OpenPOS Desktop':'OpenPOS';
+  startupScreen.querySelector('span').textContent=isDesktopEdition?'Starting offline app…':'Opening your workspace…';
   document.querySelectorAll('.edition-content').forEach(section=>{
     section.hidden=section.dataset.edition!==(isDesktopEdition?'desktop':'web');
   });
@@ -2090,4 +2095,5 @@ if(OpenPOSCloud.enabled && !OpenPOSCloud.getError()){
   }
 }
 
+document.body.classList.remove('app-loading');
 })();

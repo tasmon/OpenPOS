@@ -36,7 +36,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: packages-${{ matrix.os }}
-          path: dist/*
+          path: |
+            dist/OpenPOS-Setup.exe
+            dist/OpenPOS.AppImage
+            dist/OpenPOS.deb
           if-no-files-found: error
 
   publish:
