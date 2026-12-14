@@ -31,6 +31,9 @@ function createCloudModule() {
     if (url === '/api/workspace/stores' && options.method === 'POST') {
       return response({ id: 'store-three' }, 201);
     }
+    if (url.startsWith('/api/workspace/stores/') && ['PATCH', 'DELETE'].includes(options.method)) {
+      return response({ ok: true });
+    }
     if (url === '/api/workspace/invites' && options.method === 'POST') {
       return response({ token: 'secure-invite-token' }, 201);
     }
@@ -127,4 +130,39 @@ test('GET cloud record requests omit the body property', async () => {
   const request = calls.find(call => call.url === '/api/records/products');
   assert.ok(request);
   assert.equal(Object.hasOwn(request.options, 'body'), false);
+});
+
+test('cloud record requests can target a selected store without changing the active store', async () => {
+  const { cloud, calls } = createCloudModule();
+  await cloud.initialize();
+  await cloud.loadWorkspace();
+
+  await cloud.recordsRequest('products', {
+    method: 'PUT',
+    id: 'product-id',
+    record: { id: 'product-id', stock: 4 },
+    storeId: 'store-two'
+  });
+
+  const request = calls.find(call => call.url === '/api/records/products/product-id');
+  assert.equal(request.options.headers['X-OpenPOS-Store'], 'store-two');
+  assert.equal(cloud.activeStore.id, 'store-one');
+});
+
+test('store updates and deletes call the scoped workspace endpoints', async () => {
+  const { cloud, calls } = createCloudModule();
+  await cloud.initialize();
+  await cloud.loadWorkspace();
+
+  await cloud.updateStore('store-two', 'Uptown Shop', 'Main Street');
+  await cloud.deleteStore('store-two');
+
+  assert.ok(calls.some(call =>
+    call.url === '/api/workspace/stores/store-two' &&
+    call.options.method === 'PATCH' &&
+    JSON.parse(call.options.body).name === 'Uptown Shop'
+  ));
+  assert.ok(calls.some(call =>
+    call.url === '/api/workspace/stores/store-two' && call.options.method === 'DELETE'
+  ));
 });

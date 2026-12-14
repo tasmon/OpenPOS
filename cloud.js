@@ -29,10 +29,10 @@
     try { sessionStorage.removeItem(storeKey); } catch { /* Storage may be unavailable. */ }
   }
 
-  async function request(path, { method = 'GET', body, storeScoped = true } = {}) {
+  async function request(path, { method = 'GET', body, storeScoped = true, storeId } = {}) {
     const headers = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const selectedStore = activeStore?.id || (() => {
+    const selectedStore = storeId || activeStore?.id || (() => {
       try { return sessionStorage.getItem(storeKey); } catch { return null; }
     })();
     if (storeScoped && selectedStore) headers['X-OpenPOS-Store'] = selectedStore;
@@ -141,6 +141,21 @@
     return loadWorkspace();
   }
 
+  async function updateStore(storeId, name, address = '') {
+    requireContext();
+    await request(`workspace/stores/${encodeURIComponent(storeId)}`, {
+      method: 'PATCH',
+      body: { name: name.trim(), address: address.trim() }
+    });
+    return loadWorkspace();
+  }
+
+  async function deleteStore(storeId) {
+    requireContext();
+    await request(`workspace/stores/${encodeURIComponent(storeId)}`, { method: 'DELETE' });
+    return loadWorkspace();
+  }
+
   function setActiveStore(storeId) {
     const selected = stores.find(store => store.id === storeId);
     if (!selected) throw new Error('That store is not available in this workspace');
@@ -188,11 +203,12 @@
     await request(`workspace/team/${encodeURIComponent(userId)}`, { method: 'DELETE' });
   }
 
-  async function recordsRequest(collection, { method = 'GET', id, record } = {}) {
+  async function recordsRequest(collection, { method = 'GET', id, record, storeId } = {}) {
     const path = `records/${encodeURIComponent(collection)}${id === undefined ? '' : `/${encodeURIComponent(id)}`}`;
     return request(path, {
       method,
-      body: record === undefined ? undefined : { record }
+      body: record === undefined ? undefined : { record },
+      storeId
     });
   }
 
@@ -210,6 +226,8 @@
     loadWorkspace,
     createBusiness,
     createStore,
+    updateStore,
+    deleteStore,
     setActiveStore,
     requireContext,
     listMembers,

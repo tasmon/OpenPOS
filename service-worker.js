@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openpos-cache-v3.3';
+const CACHE_NAME = 'openpos-cache-v3.4';
 const ASSETS = [
   './',
   'index.html',

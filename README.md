@@ -27,12 +27,12 @@ Create an account using an email address as your login name—OpenPOS does not s
 ## Features
 
 - Product catalog, customer list, checkout, and printable receipts
-- Multiple stores for one web business, with a store switcher
+- Multiple stores for one web business, with editable locations and separate per-location stock
 - Separate web team roles and email invitation links
 - No email delivery: email addresses identify accounts but are not verified
 - One-time recovery codes for password resets; keep them secure
 - Sales reports and CSV/PDF export
-- Product and customer CSV import/export
+- Product and customer CSV import/export; `products-sample.csv` includes a `stock` column
 - Theme and language settings, with built-in or custom currency codes and symbols
 - Portable JSON backups with optional encryption
 

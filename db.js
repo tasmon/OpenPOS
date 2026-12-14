@@ -24,7 +24,7 @@ function openDB(){
 async function tx(storeName, mode='readonly'){ if(!db) await openDB(); return db.transaction(storeName, mode).objectStore(storeName); }
 
 function usesCloud(){ return window.OpenPOSCloud?.enabled === true; }
-async function saveCloudRecord(storeName,value,method){
+async function saveCloudRecord(storeName,value,method,{storeId} = {}){
   if(storeName === 'users') throw new Error('Web team members are managed from the Users page');
   OpenPOSCloud.requireContext();
   const record = {...value};
@@ -32,32 +32,33 @@ async function saveCloudRecord(storeName,value,method){
   const result = await OpenPOSCloud.recordsRequest(storeName, {
     method,
     id: method === 'PUT' ? recordId : undefined,
-    record
+    record,
+    storeId
   });
   return result.id ?? recordId;
 }
 
-async function add(storeName, value){
-  if(usesCloud()) return saveCloudRecord(storeName,value,'POST');
+async function add(storeName, value, options = {}){
+  if(usesCloud()) return saveCloudRecord(storeName,value,'POST',options);
   const s = await tx(storeName,'readwrite'); return new Promise((res,rej)=>{ const r=s.add(value); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
 }
-async function put(storeName, value){
-  if(usesCloud()) return saveCloudRecord(storeName,value,'PUT');
+async function put(storeName, value, options = {}){
+  if(usesCloud()) return saveCloudRecord(storeName,value,'PUT',options);
   const s = await tx(storeName,'readwrite'); return new Promise((res,rej)=>{ const r=s.put(value); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
 }
-async function getAll(storeName){
+async function getAll(storeName, options = {}){
   if(usesCloud()){
     if(storeName === 'users') return [];
     OpenPOSCloud.requireContext();
-    return (await OpenPOSCloud.recordsRequest(storeName)).records;
+    return (await OpenPOSCloud.recordsRequest(storeName,options)).records;
   }
   const s = await tx(storeName); return new Promise((res,rej)=>{ const r = s.getAll(); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
 }
-async function getById(storeName, id){
+async function getById(storeName, id, options = {}){
   if(usesCloud()){
     if(storeName === 'users') return null;
     OpenPOSCloud.requireContext();
-    return (await OpenPOSCloud.recordsRequest(storeName,{id})).data;
+    return (await OpenPOSCloud.recordsRequest(storeName,{...options,id})).data;
   }
   const s = await tx(storeName); return new Promise((res,rej)=>{ const r = s.get(id); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
 }
@@ -123,11 +124,11 @@ async function importBackupFile(file, {encrypted=false,password} = {}){
 }
 
 // Expose API
-async function del(storeName, id){
+async function del(storeName, id, options = {}){
   if(usesCloud()){
     if(storeName === 'users') throw new Error('Web team members are managed from the Users page');
     OpenPOSCloud.requireContext();
-    await OpenPOSCloud.recordsRequest(storeName,{method:'DELETE',id});
+    await OpenPOSCloud.recordsRequest(storeName,{...options,method:'DELETE',id});
     return;
   }
   const s = await tx(storeName,'readwrite'); return new Promise((res,rej)=>{ const r = s.delete(id); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); });

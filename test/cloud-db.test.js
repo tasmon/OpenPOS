@@ -36,6 +36,7 @@ test('browser cloud mode never opens IndexedDB and uses the authenticated record
   assert.equal(await db.add('products', { name: 'Coffee' }), 'new-id');
   assert.deepEqual(Array.from(await db.getAll('products')), [{ id: 'record-1' }]);
   assert.deepEqual(await db.getById('products', 'record-1'), { id: 'record-1' });
+  assert.deepEqual(await db.getById('products', 'record-1', { storeId: 'store-two' }), { id: 'record-1' });
   await db.del('products', 'record-1');
   await db.clearStore('products');
   await db.setSetting('theme', 'dark');
@@ -44,9 +45,11 @@ test('browser cloud mode never opens IndexedDB and uses the authenticated record
     ['products', 'POST', undefined],
     ['products', undefined, undefined],
     ['products', undefined, 'record-1'],
+    ['products', undefined, 'record-1'],
     ['products', 'DELETE', 'record-1'],
     ['products', 'DELETE', undefined],
     ['settings', 'PUT', 'theme']
   ]);
+  assert.equal(calls[3].storeId, 'store-two');
   assert.deepEqual({ ...calls.at(-1).record }, { key: 'theme', value: 'dark' });
 });

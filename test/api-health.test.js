@@ -8,9 +8,11 @@ test('Vercel API route entrypoints share the authenticated request handler', () 
   assert.equal(require('../api/auth/[action]'), apiHandler);
   assert.equal(require('../api/workspace'), apiHandler);
   assert.equal(require('../api/workspace/[...route]'), apiHandler);
+  assert.equal(require('../api/workspace/stores/[id]'), apiHandler);
   assert.equal(require('../api/records/[...route]'), apiHandler);
   assert.equal(require('../api/records/settings'), apiHandler);
   assert.equal(require('../api/records/settings/[id]'), apiHandler);
+  assert.equal(require('../api/records/products/[id]'), apiHandler);
   assert.equal(require('../api/invites/[...route]'), apiHandler);
 });
 

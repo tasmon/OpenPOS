@@ -112,6 +112,19 @@ form label, #page-settings > label { display:grid; max-width:540px; gap:7px; mar
 #login-form, #workspace-form { display:flex; flex-direction:column; align-items:stretch; gap:15px; }
 #product-form, #customer-form, #user-form, #store-form { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); align-items:end; margin:18px 0; }
 #product-form input[type="hidden"] { display:none; }
+#product-location-fields { grid-column:1 / -1; min-width:0; margin:0; padding:12px; border:1px solid var(--line); border-radius:10px; }
+#product-location-fields legend { padding:0 6px; color:var(--muted); font-size:.85rem; font-weight:700; }
+.product-location-row { display:grid; grid-template-columns:auto minmax(100px, 1fr) minmax(110px, 150px); align-items:center; gap:10px; margin:7px 0; font-size:.9rem; }
+.product-location-row input[type="checkbox"] { width:20px; min-height:20px; }
+.product-location-row input[type="number"] { min-height:38px; }
+#product-results li { align-items:center; }
+#product-results li button { flex:none; }
+.cart-item { display:grid !important; grid-template-columns:minmax(0, 1fr) auto minmax(90px, auto); align-items:center !important; }
+.cart-item-name { overflow-wrap:anywhere; }
+.quantity-controls { display:inline-flex; align-items:center; justify-content:center; gap:9px; }
+.quantity-controls button { min-width:38px; min-height:38px; padding:7px 10px; }
+.quantity-controls strong { min-width:2ch; text-align:center; font-variant-numeric:tabular-nums; }
+.cart-item-total { text-align:right; white-space:nowrap; }
 input, select, button { font:inherit; }
 input, select {
   width:100%;

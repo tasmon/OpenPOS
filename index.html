@@ -212,6 +212,11 @@
         <input name="code" placeholder="SKU/code">
         <input name="category" placeholder="Category">
         <input name="price" type="number" step="0.01" placeholder="Price" required>
+        <input id="product-stock" name="stock" type="number" min="0" step="1" placeholder="Stock" value="0" required>
+        <fieldset id="product-location-fields" class="product-location-fields" hidden>
+          <legend>Availability and stock by location</legend>
+          <div id="product-location-options"></div>
+        </fieldset>
         <button type="submit">Add / Update</button>
       </form>
       <div class="csv-tools">
@@ -338,9 +343,11 @@
         <h3>Store locations</h3>
         <p class="muted">Add another outlet to this business. Team members can switch locations from the top bar.</p>
         <form id="store-form">
+          <input type="hidden" name="id" id="store-id">
           <input name="name" placeholder="Store name" required maxlength="120">
           <input name="address" placeholder="Address (optional)" maxlength="240">
-          <button type="submit">Add store</button>
+          <button id="store-submit" type="submit">Add store</button>
+          <button id="store-cancel" type="button" class="button-secondary" hidden>Cancel edit</button>
         </form>
         <ul id="stores-list" class="list"></ul>
       </section>

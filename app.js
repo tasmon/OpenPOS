@@ -242,7 +242,7 @@ function refreshAuth(){
     loginBtn.style.display='none';
     if(userAreaEl) userAreaEl.style.display='flex';
     if(usersNavBtn) usersNavBtn.style.display = u.role === 'admin' ? 'inline-block' : 'none';
-    if(storesPanel) storesPanel.hidden = !OpenPOSCloud.enabled || u.role !== 'admin';
+    if(storesPanel) storesPanel.hidden = !OpenPOSCloud.enabled || !['owner','admin'].includes(u.role);
     const cashier=u.role==='cashier';
     nav.querySelector('button[data-page="products"]').style.display=cashier?'none':'inline-block';
     nav.querySelector('button[data-page="settings"]').style.display=cashier?'none':'inline-block';
@@ -323,12 +323,14 @@ async function renderStoreSwitcher(){
     return option;
   }));
   switcher.hidden=stores.length===0;
+  renderProductLocationInputs();
   select.onchange=async()=>{
     try{
       OpenPOSCloud.setActiveStore(select.value);
       cart=[];
       selectedCustomer=null;
       document.getElementById('selected-customer').textContent='None';
+      renderProductLocationInputs();
       await loadSettings();
       await renderProducts();
       await renderCustomers();
@@ -361,6 +363,43 @@ nav.querySelectorAll('button').forEach(b=>b.addEventListener('click', ()=>{ cons
 
 // Products
 const productForm = document.getElementById('product-form'); const productsList = document.getElementById('products-list');
+const productLocationFields=document.getElementById('product-location-fields');
+const productLocationOptions=document.getElementById('product-location-options');
+const productStockInput=document.getElementById('product-stock');
+function renderProductLocationInputs(existingByStore = new Map()){
+  if(!OpenPOSCloud.enabled){
+    productLocationFields.hidden=true;
+    productStockInput.hidden=false;
+    return;
+  }
+  productStockInput.hidden=true;
+  productLocationFields.hidden=false;
+  productLocationOptions.replaceChildren();
+  for(const store of OpenPOSCloud.stores){
+    const existing=existingByStore.get(store.id);
+    const row=document.createElement('label');
+    row.className='product-location-row';
+    const available=document.createElement('input');
+    available.type='checkbox';
+    available.className='product-location-available';
+    available.value=store.id;
+    available.checked=Boolean(existing) || (!existingByStore.size && store.id===OpenPOSCloud.activeStore?.id);
+    const name=document.createElement('span');
+    name.textContent=store.name;
+    const stock=document.createElement('input');
+    stock.type='number';
+    stock.min='0';
+    stock.step='1';
+    stock.required=true;
+    stock.className='product-location-stock';
+    stock.setAttribute('aria-label',`${store.name} stock`);
+    stock.value=String(existing?.stock ?? 0);
+    stock.disabled=!available.checked;
+    available.addEventListener('change',()=>{ stock.disabled=!available.checked; });
+    row.append(available,name,stock);
+    productLocationOptions.appendChild(row);
+  }
+}
 async function renderProducts(){
   const items = await OpenPOSDB.getAll('products');
   productsList.replaceChildren();
@@ -369,17 +408,27 @@ async function renderProducts(){
     li.dataset.id=item.id;
     const label=document.createElement('span');
     label.className='item-label';
-    label.textContent=`${item.name} ${item.category?'- '+item.category:''} — ${await formatMoney(item.price)}`;
+    const stockLabel=item.stock===undefined||item.stock===null?'':' · Stock: '+item.stock;
+    label.textContent=`${item.name} ${item.category?'- '+item.category:''} — ${await formatMoney(item.price)}${stockLabel}`;
     li.appendChild(label);
     const editBtn=document.createElement('button');
     editBtn.textContent='Edit';
     editBtn.style.marginLeft='8px';
-    editBtn.addEventListener('click',()=>{
+    editBtn.addEventListener('click',async()=>{
       document.getElementById('product-id').value=item.id;
       productForm.elements['name'].value=item.name;
       productForm.elements['code'].value=item.code||'';
       productForm.elements['category'].value=item.category||'';
       productForm.elements['price'].value=item.price||0;
+      productStockInput.value=String(item.stock ?? 0);
+      if(OpenPOSCloud.enabled){
+        const existingByStore=new Map();
+        await Promise.all(OpenPOSCloud.stores.map(async store=>{
+          const record=await OpenPOSDB.getById('products',item.id,{storeId:store.id});
+          if(record) existingByStore.set(store.id,record);
+        }));
+        renderProductLocationInputs(existingByStore);
+      }
       showById('page-products');
     });
     const delBtn=document.createElement('button');
@@ -388,7 +437,13 @@ async function renderProducts(){
     delBtn.addEventListener('click',async()=>{
       if(!confirm(`Delete product ${item.name}?`)) return;
       try{
-        await OpenPOSDB.del('products',item.id);
+        if(OpenPOSCloud.enabled){
+          await Promise.all(OpenPOSCloud.stores.map(async store=>{
+            if(await OpenPOSDB.getById('products',item.id,{storeId:store.id})){
+              await OpenPOSDB.del('products',item.id,{storeId:store.id});
+            }
+          }));
+        }else await OpenPOSDB.del('products',item.id);
         await renderProducts();
       }catch(err){
         alert('Delete failed: '+(err.message||err));
@@ -398,15 +453,40 @@ async function renderProducts(){
     productsList.appendChild(li);
   }
 }
-productForm.addEventListener('submit',async e=>{ e.preventDefault(); const f=new FormData(productForm); const id = f.get('id'); const name=f.get('name'); const code=f.get('code'); const category=f.get('category'); const price=parseFloat(f.get('price')||0);
+productForm.addEventListener('submit',async e=>{ e.preventDefault(); const f=new FormData(productForm); const id = f.get('id'); const name=String(f.get('name')||'').trim(); const code=String(f.get('code')||'').trim(); const category=String(f.get('category')||'').trim(); const price=parseFloat(f.get('price')||0);
     try{
-      if(id){ // update existing
-        await OpenPOSDB.put('products',{id:OpenPOSCloud.enabled?id:Number(id), name, code, category, price, updatedAt: new Date().toISOString()});
-      } else {
-        await OpenPOSDB.add('products',{name,code,category,price,createdAt:new Date().toISOString()});
+      if(!name||!Number.isFinite(price)||price<0) throw new Error('Enter a product name and a valid non-negative price');
+      const now=new Date().toISOString();
+      if(OpenPOSCloud.enabled){
+        const stores=OpenPOSCloud.stores;
+        const selectedRows=Array.from(productLocationOptions.querySelectorAll('.product-location-row'))
+          .filter(row=>row.querySelector('.product-location-available').checked);
+        if(!selectedRows.length) throw new Error('Select at least one available location');
+        const productId=id||crypto.randomUUID();
+        const selectedStoreIds=new Set(selectedRows.map(row=>row.querySelector('.product-location-available').value));
+        for(const row of selectedRows){
+          const storeId=row.querySelector('.product-location-available').value;
+          const stock=Number(row.querySelector('.product-location-stock').value);
+          if(!Number.isInteger(stock)||stock<0) throw new Error('Stock must be a non-negative whole number');
+          const existing=await OpenPOSDB.getById('products',productId,{storeId});
+          const product={id:productId,name,code,category,price,stock,...(existing?{createdAt:existing.createdAt||now}:{createdAt:now}),updatedAt:now};
+          if(existing) await OpenPOSDB.put('products',product,{storeId});
+          else await OpenPOSDB.add('products',product,{storeId});
+        }
+        for(const store of stores){
+          if(!selectedStoreIds.has(store.id)&&await OpenPOSDB.getById('products',productId,{storeId:store.id})){
+            await OpenPOSDB.del('products',productId,{storeId:store.id});
+          }
+        }
+      }else{
+        const stock=Number(f.get('stock'));
+        if(!Number.isInteger(stock)||stock<0) throw new Error('Stock must be a non-negative whole number');
+        if(id) await OpenPOSDB.put('products',{id:Number(id),name,code,category,price,stock,updatedAt:now});
+        else await OpenPOSDB.add('products',{name,code,category,price,stock,createdAt:now});
       }
       productForm.reset(); document.getElementById('product-id').value='';
-      renderProducts();
+      renderProductLocationInputs();
+      await renderProducts();
     }catch(err){ console.error('Product save failed',err); alert('Product save failed: '+(err.message||err)); }
   });
 
@@ -557,22 +637,105 @@ userForm.addEventListener('submit',async e=>{
 });
 
 // POS search & cart
-const productSearch = document.getElementById('product-search'); const productResults = document.getElementById('product-results'); const cartList = document.getElementById('cart-list'); const cartTotal = document.getElementById('cart-total'); let cart = []; async function searchProducts(q){ const items = await OpenPOSDB.getAll('products'); return items.filter(i=> (i.name||'').toLowerCase().includes(q.toLowerCase()) || (i.code||'').toLowerCase().includes(q.toLowerCase())); }
-productSearch.addEventListener('input', async ()=>{ const q=productSearch.value.trim(); productResults.innerHTML=''; if(!q) return; const results = await searchProducts(q); results.forEach(r=>{ const li = document.createElement('li'); li.textContent = `${r.name} — ${r.category||'--'} — ${r.price}`; li.addEventListener('click', ()=>{ addToCart(r); }); productResults.appendChild(li); }); });
-function addToCart(item){ const copy = {id:item.id,name:item.name,price:item.price,qty:1}; cart.push(copy); renderCart(); }
-async function renderCart(){ cartList.replaceChildren(); let subtotal=0; for(const [idx,c] of cart.entries()){ subtotal += c.price * c.qty; const li=document.createElement('li'); const quantity=document.createElement('strong'); quantity.textContent=`x${c.qty}`; li.append(document.createTextNode(`${c.name} `),quantity,document.createTextNode(` — ${await formatMoney(c.price)}`)); const btnMinus = document.createElement('button'); btnMinus.textContent='-'; btnMinus.style.marginLeft='8px'; btnMinus.addEventListener('click',()=>{ if(c.qty>1) c.qty--; else cart.splice(idx,1); renderCart(); }); const btnPlus = document.createElement('button'); btnPlus.textContent='+'; btnPlus.style.marginLeft='6px'; btnPlus.addEventListener('click',()=>{ c.qty++; renderCart(); }); li.appendChild(btnMinus); li.appendChild(btnPlus); cartList.appendChild(li); }
+const productSearch = document.getElementById('product-search'); const productResults = document.getElementById('product-results'); const cartList = document.getElementById('cart-list'); const cartTotal = document.getElementById('cart-total'); let cart = []; let productSearchSequence=0; let cartRenderSequence=0; async function searchProducts(q){ const items = await OpenPOSDB.getAll('products'); return items.filter(i=> (i.name||'').toLowerCase().includes(q.toLowerCase()) || (i.code||'').toLowerCase().includes(q.toLowerCase())); }
+productSearch.addEventListener('input', async ()=>{
+  const q=productSearch.value.trim();
+  const sequence=++productSearchSequence;
+  productResults.replaceChildren();
+  if(!q) return;
+  try{
+    const results=await searchProducts(q);
+    if(sequence!==productSearchSequence||q!==productSearch.value.trim()) return;
+    const uniqueResults=[...new Map(results.map(item=>[String(item.id),item])).values()];
+    for(const item of uniqueResults){
+      const formattedPrice=await formatMoney(item.price);
+      if(sequence!==productSearchSequence||q!==productSearch.value.trim()) return;
+      const li=document.createElement('li');
+      const label=document.createElement('span');
+      label.textContent=`${item.name} — ${item.category||'--'} — ${formattedPrice}`;
+      const addButton=document.createElement('button');
+      addButton.type='button';
+      addButton.textContent='Add to basket';
+      const tracked=item.stock!==undefined&&item.stock!==null&&Number.isFinite(Number(item.stock));
+      addButton.disabled=tracked&&Number(item.stock)<=0;
+      addButton.addEventListener('click',()=>{
+        addToCart(item);
+        productSearch.value='';
+        productResults.replaceChildren();
+        productSearchSequence++;
+      });
+      li.append(label,addButton);
+      productResults.appendChild(li);
+    }
+  }catch(error){ console.error('Product search failed:',error); }
+});
+function addToCart(item){
+  const existing=cart.find(entry=>String(entry.id)===String(item.id));
+  const tracked=item.stock!==undefined&&item.stock!==null&&Number.isFinite(Number(item.stock));
+  if(tracked&&(Number(item.stock)<=0||(existing&&existing.qty>=Number(item.stock)))){
+    alert('Not enough stock available');
+    return;
+  }
+  if(existing) existing.qty++;
+  else cart.push({id:item.id,name:item.name,price:Number(item.price),qty:1,stock:item.stock,storeId:OpenPOSCloud.enabled?OpenPOSCloud.activeStore?.id:undefined});
+  renderCart();
+}
+async function renderCart(){
+  const renderSequence=++cartRenderSequence;
+  cartList.replaceChildren();
+  let subtotal=0;
+  for(const [idx,item] of cart.entries()){
+    subtotal += item.price * item.qty;
+    const li=document.createElement('li');
+    li.className='cart-item';
+    const name=document.createElement('span');
+    name.className='cart-item-name';
+    name.textContent=item.name;
+    const controls=document.createElement('div');
+    controls.className='quantity-controls';
+    const btnMinus=document.createElement('button');
+    btnMinus.type='button';
+    btnMinus.textContent='−';
+    btnMinus.setAttribute('aria-label',`Remove one ${item.name}`);
+    btnMinus.addEventListener('click',()=>{ if(item.qty>1)item.qty--;else cart.splice(idx,1);renderCart(); });
+    const quantity=document.createElement('strong');
+    quantity.textContent=String(item.qty);
+    const btnPlus=document.createElement('button');
+    btnPlus.type='button';
+    btnPlus.textContent='+';
+    btnPlus.setAttribute('aria-label',`Add one ${item.name}`);
+    btnPlus.addEventListener('click',()=>{
+      const tracked=item.stock!==undefined&&item.stock!==null&&Number.isFinite(Number(item.stock));
+      if(tracked&&item.qty>=Number(item.stock)){alert('Not enough stock available');return;}
+      item.qty++;
+      renderCart();
+    });
+    controls.append(btnMinus,quantity,btnPlus);
+    const lineTotal=document.createElement('span');
+    lineTotal.className='cart-item-total';
+    lineTotal.textContent=await formatMoney(item.price*item.qty);
+    if(renderSequence!==cartRenderSequence) return;
+    li.append(name,controls,lineTotal);
+    cartList.appendChild(li);
+  }
   // compute discount and tax
   const discountEl = document.getElementById('cart-discount'); const discountPercent = discountEl ? parseFloat(discountEl.value||0) : 0;
   const discountAmount = subtotal * (discountPercent/100);
-  const taxRateSetting = await OpenPOSDB.getSetting('tax.rate'); const taxRate = parseFloat(taxRateSetting||0);
+  const taxRateSetting = await OpenPOSDB.getSetting('tax.rate');
+  if(renderSequence!==cartRenderSequence) return;
+  const taxRate = parseFloat(taxRateSetting||0);
   const taxable = Math.max(0, subtotal - discountAmount);
   const taxAmount = taxable * (taxRate/100);
   const total = taxable + taxAmount;
   const subtotalEl = document.getElementById('cart-subtotal'); const discountAmtEl = document.getElementById('cart-discount-amount'); const taxEl = document.getElementById('cart-tax');
-  if(subtotalEl) subtotalEl.textContent = (await formatMoney(subtotal)).toString();
-  if(discountAmtEl) discountAmtEl.textContent = (await formatMoney(discountAmount)).toString();
-  if(taxEl) taxEl.textContent = (await formatMoney(taxAmount)).toString();
-  const cartTotalEl = document.getElementById('cart-total'); if(cartTotalEl) cartTotalEl.textContent = (await formatMoney(total)).toString();
+  const [subtotalText,discountText,taxText,totalText]=await Promise.all([
+    formatMoney(subtotal),formatMoney(discountAmount),formatMoney(taxAmount),formatMoney(total)
+  ]);
+  if(renderSequence!==cartRenderSequence) return;
+  if(subtotalEl) subtotalEl.textContent = subtotalText.toString();
+  if(discountAmtEl) discountAmtEl.textContent = discountText.toString();
+  if(taxEl) taxEl.textContent = taxText.toString();
+  const cartTotalEl = document.getElementById('cart-total'); if(cartTotalEl) cartTotalEl.textContent = totalText.toString();
   try{ if(typeof updatePrintButtons === 'function') updatePrintButtons(); }catch(e){}
 }
 
@@ -589,6 +752,7 @@ document.getElementById('complete-sale').addEventListener('click', async ()=>{
     if(cart.length===0) return alert('Cart is empty');
     const receiptWindow=window.open('about:blank','_blank');
     let sale;
+    let inventoryUpdates=[];
     try{
       const subtotal=cart.reduce((sum,item)=>sum+item.price*item.qty,0);
       const discountPercent=parseFloat(document.getElementById('cart-discount')?.value||0);
@@ -597,8 +761,17 @@ document.getElementById('complete-sale').addEventListener('click', async ()=>{
       const taxable=Math.max(0,subtotal-discountAmount);
       const taxAmount=taxable*(taxRate/100);
       const total=parseFloat((taxable+taxAmount).toFixed(2));
+      for(const item of cart){
+        const current=await OpenPOSDB.getById('products',item.id,{storeId:item.storeId});
+        if(!current) throw new Error(`${item.name} is no longer available at this location`);
+        const tracked=current.stock!==undefined&&current.stock!==null&&Number.isFinite(Number(current.stock));
+        if(!tracked) continue;
+        const stock=Number(current.stock);
+        if(stock<item.qty) throw new Error(`Not enough stock for ${item.name}; only ${stock} remain`);
+        inventoryUpdates.push({...current,stock:stock-item.qty,updatedAt:new Date().toISOString(),storeId:item.storeId});
+      }
       sale={
-        items:cart.map(item=>({id:item.id,name:item.name,price:item.price,qty:item.qty})),
+        items:cart.map(item=>({id:item.id,name:item.name,price:item.price,qty:item.qty,storeId:item.storeId})),
         customer:selectedCustomer,
         subtotal:parseFloat(subtotal.toFixed(2)),
         discountPercent,
@@ -615,6 +788,17 @@ document.getElementById('complete-sale').addEventListener('click', async ()=>{
       alert('Sale could not be saved: '+(error.message||error));
       return;
     }
+    let inventoryWarning='';
+    try{
+      for(const update of inventoryUpdates){
+        const storeId=update.storeId;
+        delete update.storeId;
+        await OpenPOSDB.put('products',update,{storeId});
+      }
+    }catch(error){
+      console.error('Sale was recorded, but inventory could not be updated:',error);
+      inventoryWarning=' Inventory update failed: '+(error.message||error);
+    }
     lastSale=sale;
     cart=[];
     selectedCustomer=null;
@@ -628,7 +812,7 @@ document.getElementById('complete-sale').addEventListener('click', async ()=>{
       if(receiptWindow&&!receiptWindow.closed) receiptWindow.close();
       console.error('Receipt could not be printed:',error);
     }
-    alert(printed?'Sale recorded':'Sale recorded. Printing was blocked; use Print Last to print the receipt.');
+    alert((printed?'Sale recorded':'Sale recorded. Printing was blocked; use Print Last to print the receipt.')+inventoryWarning);
   });
 
 // Settings: theme + language + currency + import/export
@@ -1781,20 +1965,70 @@ async function renderStoresList(){
   storesList.replaceChildren();
   for(const store of OpenPOSCloud.stores){
     const item=document.createElement('li');
-    item.textContent=store.address ? `${store.name} · ${store.address}` : store.name;
+    const label=document.createElement('span');
+    label.className='item-label';
+    label.textContent=store.address ? `${store.name} · ${store.address}` : store.name;
+    const editButton=document.createElement('button');
+    editButton.type='button';
+    editButton.className='button-secondary';
+    editButton.textContent='Edit';
+    editButton.addEventListener('click',()=>{
+      document.getElementById('store-id').value=store.id;
+      storeForm.elements.name.value=store.name;
+      storeForm.elements.address.value=store.address||'';
+      document.getElementById('store-submit').textContent='Update store';
+      document.getElementById('store-cancel').hidden=false;
+      storeForm.elements.name.focus();
+    });
+    const deleteButton=document.createElement('button');
+    deleteButton.type='button';
+    deleteButton.className='button-secondary';
+    deleteButton.textContent='Delete';
+    deleteButton.disabled=OpenPOSCloud.stores.length<=1;
+    deleteButton.title=deleteButton.disabled?'A workspace must keep at least one active store':'';
+    deleteButton.addEventListener('click',async()=>{
+      if(!confirm(`Delete ${store.name}? It will be removed from location selection; its existing records will be retained.`)) return;
+      const previousStoreId=OpenPOSCloud.activeStore?.id;
+      try{
+        await OpenPOSCloud.deleteStore(store.id);
+        if(document.getElementById('store-id').value===store.id) resetStoreForm();
+        await renderStoreSwitcher();
+        await renderStoresList();
+        if(previousStoreId!==OpenPOSCloud.activeStore?.id){
+          cart=[];
+          selectedCustomer=null;
+          document.getElementById('selected-customer').textContent='None';
+          await loadSettings();
+          await renderProducts();
+          await renderCustomers();
+          await renderCart();
+          await loadLatestSale();
+        }
+      }catch(err){ alert('Could not delete store: '+(err.message||err)); }
+    });
+    item.append(label,editButton,deleteButton);
     storesList.appendChild(item);
   }
 }
+function resetStoreForm(){
+  storeForm.reset();
+  document.getElementById('store-id').value='';
+  document.getElementById('store-submit').textContent='Add store';
+  document.getElementById('store-cancel').hidden=true;
+}
+document.getElementById('store-cancel').addEventListener('click',resetStoreForm);
 storeForm.addEventListener('submit',async e=>{
   e.preventDefault();
   const form=new FormData(storeForm);
   try{
-    await OpenPOSCloud.createStore(form.get('name'),form.get('address'));
-    storeForm.reset();
+    const id=form.get('id');
+    if(id) await OpenPOSCloud.updateStore(id,form.get('name'),form.get('address'));
+    else await OpenPOSCloud.createStore(form.get('name'),form.get('address'));
+    resetStoreForm();
     await renderStoreSwitcher();
     await renderStoresList();
-    alert('Store added');
-  }catch(err){ alert('Could not add store: '+(err.message||err)); }
+    alert(id?'Store updated':'Store added');
+  }catch(err){ alert(`Could not ${document.getElementById('store-id').value?'update':'add'} store: `+(err.message||err)); }
 });
 async function saveSelectSetting(select,key){
  const previous=select.dataset.savedValue||select.value;
@@ -1921,9 +2155,9 @@ if(userArea && userMenu){
 }
 
 // CSV import/export handlers
-const importProductsBtn = document.getElementById('import-products-csv'); const productsCsvInput = document.getElementById('products-csv-file'); if(importProductsBtn && productsCsvInput){ importProductsBtn.addEventListener('click', ()=>productsCsvInput.click()); productsCsvInput.addEventListener('change', async (e)=>{ const f = e.target.files[0]; if(!f) return; const txt = await f.text(); const lines = txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean); const header = lines.shift().split(',').map(h=>h.trim().toLowerCase()); for(const line of lines){ const cols = line.split(','); const obj = {}; header.forEach((h,i)=>obj[h]=cols[i]); await OpenPOSDB.add('products',{name:obj.name,code:obj.code,category:obj.category,price:parseFloat(obj.price||0),createdAt:new Date().toISOString()}); } alert('Products imported'); renderProducts(); }); }
+const importProductsBtn = document.getElementById('import-products-csv'); const productsCsvInput = document.getElementById('products-csv-file'); if(importProductsBtn && productsCsvInput){ importProductsBtn.addEventListener('click', ()=>productsCsvInput.click()); productsCsvInput.addEventListener('change', async (e)=>{ const f = e.target.files[0]; if(!f) return; const txt = await f.text(); const lines = txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean); const header = lines.shift().split(',').map(h=>h.trim().toLowerCase()); for(const line of lines){ const cols = line.split(','); const obj = {}; header.forEach((h,i)=>obj[h]=cols[i]); const stock=obj.stock===''||obj.stock===undefined?undefined:Number(obj.stock); await OpenPOSDB.add('products',{name:obj.name,code:obj.code,category:obj.category,price:parseFloat(obj.price||0),...(Number.isInteger(stock)&&stock>=0?{stock}:{}),createdAt:new Date().toISOString()}); } alert('Products imported'); await renderProducts(); productsCsvInput.value=''; }); }
 // Export products CSV
-const exportProductsBtn = document.getElementById('export-products-csv'); if(exportProductsBtn){ exportProductsBtn.addEventListener('click', async ()=>{ const items = await OpenPOSDB.getAll('products'); const rows = ['name,code,category,price', ...items.map(i=>`${(i.name||'').replace(/,/g,'')},${(i.code||'').replace(/,/g,'')},${(i.category||'').replace(/,/g,'')},${(i.price||0)}`)]; const blob = new Blob([rows.join('\n')],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='products-export.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),3000); }); }
+const exportProductsBtn = document.getElementById('export-products-csv'); if(exportProductsBtn){ exportProductsBtn.addEventListener('click', async ()=>{ const items = await OpenPOSDB.getAll('products'); const rows = ['name,code,category,price,stock', ...items.map(i=>`${(i.name||'').replace(/,/g,'')},${(i.code||'').replace(/,/g,'')},${(i.category||'').replace(/,/g,'')},${(i.price||0)},${i.stock??''}`)]; const blob = new Blob([rows.join('\n')],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='products-export.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),3000); }); }
 
 /* Users CSV import removed from Users page per user request. If you want a bulk user import later, enable it here. */
 

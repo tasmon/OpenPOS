@@ -227,15 +227,50 @@ async function handleWorkspace(sql, req, res, segments) {
   const { user, membership } = await requireWorkspace(sql, req);
 
   if (resource === 'stores') {
-    const body = await bodyOf(req);
     if (req.method === 'GET') {
       return respond(res, 200, { stores: await sql`
         SELECT id, name, address, is_active FROM openpos_stores
         WHERE business_id = ${membership.business_id} AND is_active = true ORDER BY name
       ` });
     }
+    if (!['owner', 'admin'].includes(membership.role)) fail(403, 'Only owners and admins can manage stores');
+    if (req.method === 'PATCH') {
+      if (!memberId) fail(400, 'A store is required');
+      const body = await bodyOf(req);
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const address = typeof body.address === 'string' ? body.address.trim() : '';
+      if (!name || name.length > 120 || address.length > 240) fail(400, 'Enter a valid store name and address');
+      try {
+        const [updated] = await sql`
+          UPDATE openpos_stores SET name = ${name}, address = ${address}
+          WHERE id = ${memberId} AND business_id = ${membership.business_id} AND is_active = true
+          RETURNING id, name, address, is_active
+        `;
+        if (!updated) fail(404, 'Store not found');
+        return respond(res, 200, { store: updated });
+      } catch (error) {
+        if (error.code === '23505') fail(409, 'A store with that name already exists');
+        throw error;
+      }
+    }
+    if (req.method === 'DELETE') {
+      if (!memberId) fail(400, 'A store is required');
+      const [active] = await sql`
+        SELECT count(*)::int AS active_count FROM openpos_stores
+        WHERE business_id = ${membership.business_id} AND is_active = true
+      `;
+      if (Number(active?.active_count || 0) <= 1) fail(409, 'A workspace must keep at least one active store');
+      const [deleted] = await sql`
+        UPDATE openpos_stores SET is_active = false
+        WHERE id = ${memberId} AND business_id = ${membership.business_id} AND is_active = true
+        RETURNING id
+      `;
+      if (!deleted) fail(404, 'Store not found');
+      return respond(res, 200, { ok: true });
+    }
     requireMethod(req, 'POST');
-    if (!['owner', 'admin'].includes(membership.role)) fail(403, 'Only owners and admins can add stores');
+    if (memberId) fail(404, 'Store endpoint not found');
+    const body = await bodyOf(req);
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const address = typeof body.address === 'string' ? body.address.trim() : '';
     if (!name || name.length > 120 || address.length > 240) fail(400, 'Enter a valid store name and address');
@@ -377,6 +412,8 @@ async function handleRecords(sql, req, res, segments) {
   const store = await requireStore(sql, req, membership);
   const canManage = MANAGER_ROLES.has(membership.role);
   const cashierWritable = new Set(['sales', 'customers']);
+  const cashierInventoryUpdate = membership.role === 'cashier' &&
+    collection === 'products' && req.method === 'PUT';
 
   if (req.method === 'GET') {
     if (recordId) {
@@ -397,10 +434,12 @@ async function handleRecords(sql, req, res, segments) {
   }
 
   if (req.method === 'POST' || req.method === 'PUT') {
-    if (!canManage && !(membership.role === 'cashier' && cashierWritable.has(collection))) {
+    if (!canManage && !(membership.role === 'cashier' && cashierWritable.has(collection)) &&
+        !cashierInventoryUpdate) {
       fail(403, 'Your role cannot change this data');
     }
-    if (req.method === 'PUT' && membership.role === 'cashier' && collection !== 'sales') {
+    if (req.method === 'PUT' && membership.role === 'cashier' &&
+        collection !== 'sales' && !cashierInventoryUpdate) {
       fail(403, 'Your role cannot update this data');
     }
     const body = await bodyOf(req);
@@ -411,6 +450,28 @@ async function handleRecords(sql, req, res, segments) {
     if (id === null || id === undefined || String(id).length > 200) fail(400, 'Record ID is required');
     const normalizedRecord = { ...record };
     if (collection !== 'settings' && normalizedRecord.id === undefined) normalizedRecord.id = id;
+    if (cashierInventoryUpdate) {
+      if (!recordId || String(recordId) !== String(id)) fail(403, 'Cashiers can only update stock for an existing product');
+      const [existingRow] = await sql`
+        SELECT data FROM openpos_records
+        WHERE business_id = ${membership.business_id} AND store_id = ${store.id}
+          AND collection = 'products' AND record_id = ${String(id)}
+      `;
+      const existing = existingRow?.data;
+      if (!existing || !Number.isInteger(existing.stock) ||
+          !Number.isInteger(normalizedRecord.stock) || normalizedRecord.stock < 0 ||
+          normalizedRecord.stock > existing.stock) {
+        fail(403, 'Cashiers can only reduce tracked stock');
+      }
+      const ignoredFields = new Set(['stock', 'updatedAt']);
+      const fields = new Set([...Object.keys(existing), ...Object.keys(normalizedRecord)]);
+      for (const field of fields) {
+        if (ignoredFields.has(field)) continue;
+        if (JSON.stringify(existing[field]) !== JSON.stringify(normalizedRecord[field])) {
+          fail(403, 'Cashiers can only update product stock');
+        }
+      }
+    }
     const encoded = JSON.stringify(normalizedRecord);
     if (req.method === 'POST') {
       await sql`
