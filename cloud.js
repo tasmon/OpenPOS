@@ -192,7 +192,7 @@
   async function updateMemberRole(userId, role) {
     requireContext();
     if (!['admin', 'manager', 'cashier'].includes(role)) throw new Error('Choose a valid team role');
-    await request(`workspace/team/${encodeURIComponent(userId)}`, {
+    await request(`workspace/team?userId=${encodeURIComponent(userId)}`, {
       method: 'PATCH',
       body: { role }
     });
@@ -200,11 +200,12 @@
 
   async function removeMember(userId) {
     requireContext();
-    await request(`workspace/team/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+    await request(`workspace/team?userId=${encodeURIComponent(userId)}`, { method: 'DELETE' });
   }
 
-  async function recordsRequest(collection, { method = 'GET', id, record, storeId } = {}) {
-    const path = `records/${encodeURIComponent(collection)}${id === undefined ? '' : `/${encodeURIComponent(id)}`}`;
+  async function recordsRequest(collection, { method = 'GET', id, ids, record, storeId } = {}) {
+    const query = ids?.length ? `?ids=${encodeURIComponent(ids.join(','))}` : '';
+    const path = `records/${encodeURIComponent(collection)}${id === undefined ? '' : `/${encodeURIComponent(id)}`}${query}`;
     return request(path, {
       method,
       body: record === undefined ? undefined : { record },

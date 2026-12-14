@@ -294,15 +294,16 @@ async function handleWorkspace(sql, req, res, segments) {
       ` });
     }
     requireMethod(req, 'PATCH', 'DELETE');
-    if (!memberId) fail(400, 'A team member is required');
-    if (memberId === user.id) fail(400, 'You cannot change or remove your own role');
+    const teamMemberId = memberId || new URL(req.url, 'https://openpos.invalid').searchParams.get('userId');
+    if (!teamMemberId) fail(400, 'A team member is required');
+    if (teamMemberId === user.id) fail(400, 'You cannot change or remove your own role');
     if (req.method === 'PATCH') {
       const body = await bodyOf(req);
       if (!['admin', 'manager', 'cashier'].includes(body.role)) fail(400, 'Choose a valid team role');
       if (membership.role === 'admin' && body.role === 'admin') fail(403, 'Only the owner can assign the admin role');
       const [updated] = await sql`
         UPDATE openpos_members SET role = ${body.role}
-        WHERE business_id = ${membership.business_id} AND user_id = ${memberId}
+        WHERE business_id = ${membership.business_id} AND user_id = ${teamMemberId}
           AND role <> 'owner'
           AND (${membership.role === 'owner'} OR (role <> 'admin' AND ${body.role} <> 'admin'))
         RETURNING user_id
@@ -312,7 +313,7 @@ async function handleWorkspace(sql, req, res, segments) {
     }
     const [removed] = await sql`
       DELETE FROM openpos_members
-      WHERE business_id = ${membership.business_id} AND user_id = ${memberId}
+      WHERE business_id = ${membership.business_id} AND user_id = ${teamMemberId}
         AND role <> 'owner'
         AND (${membership.role === 'owner'} OR role <> 'admin')
       RETURNING user_id
@@ -416,6 +417,22 @@ async function handleRecords(sql, req, res, segments) {
     collection === 'products' && req.method === 'PUT';
 
   if (req.method === 'GET') {
+    const url = new URL(req.url, 'https://openpos.invalid');
+    if (url.searchParams.has('ids')) {
+      if (collection !== 'settings') fail(400, 'Only settings can be requested by key');
+      const ids = url.searchParams.get('ids').split(',');
+      if (ids.length > 20 || ids.some(id => !id || id.length > 100)) {
+        fail(400, 'Choose valid settings keys');
+      }
+      const records = await sql`
+        SELECT data FROM openpos_records
+        WHERE business_id = ${membership.business_id} AND store_id = ${store.id}
+          AND collection = ${collection}
+          AND record_id = ANY(string_to_array(${ids.join(',')}, ','))
+        ORDER BY record_id
+      `;
+      return respond(res, 200, { records: records.map(row => row.data) });
+    }
     if (recordId) {
       const [row] = await sql`
         SELECT data FROM openpos_records

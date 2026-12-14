@@ -41,6 +41,11 @@ async function runQuery(text, values) {
   if (normalized.startsWith('select user_id from openpos_members where user_id')) {
     return memberships.has(values[0]) ? [{ user_id: values[0] }] : [];
   }
+  if (normalized.startsWith('select user_id, email, role, created_at from openpos_members')) {
+    return [...memberships.values()]
+      .filter(member => member.business_id === values[0])
+      .map(member => ({ ...member, created_at: new Date(0).toISOString() }));
+  }
   if (normalized.startsWith('select user_id from openpos_members where business_id')) {
     return [];
   }
@@ -57,6 +62,11 @@ async function runQuery(text, values) {
     ).length }];
   }
   if (normalized.startsWith('select data from openpos_records')) {
+    if (normalized.includes('any(string_to_array')) {
+      return values[3].split(',').map(id =>
+        records.get([values[0], values[1], values[2], id].join(':'))
+      ).filter(Boolean).map(data => ({ data }));
+    }
     const record = records.get([values[0], values[1], 'products', values[2]].join(':'));
     return record ? [{ data: record }] : [];
   }
@@ -82,6 +92,20 @@ async function runQuery(text, values) {
     const role = normalized.includes("'owner'") ? 'owner' : values[3];
     memberships.set(user_id, { business_id, user_id, email, role });
     return [];
+  }
+  if (normalized.startsWith('update openpos_members set role =')) {
+    const [role, business_id, user_id] = values;
+    const member = memberships.get(user_id);
+    if (!member || member.business_id !== business_id || member.role === 'owner') return [];
+    member.role = role;
+    return [{ user_id }];
+  }
+  if (normalized.startsWith('delete from openpos_members')) {
+    const [business_id, user_id] = values;
+    const member = memberships.get(user_id);
+    if (!member || member.business_id !== business_id || member.role === 'owner') return [];
+    memberships.delete(user_id);
+    return [{ user_id }];
   }
   if (normalized.startsWith('insert into openpos_stores')) {
     const [id, business_id, name] = values;
@@ -186,6 +210,46 @@ test('workspace invitation creates a shareable token for an owner', async () => 
   assert.equal(inviteResponse.statusCode, 201, JSON.stringify(inviteResponse.body));
   assert.equal(inviteResponse.body.token.length, 64);
   assert.equal(memberships.get(account.id).role, 'owner');
+});
+
+test('owners can change and remove team members through the team endpoint query', async () => {
+  const owner = [...accounts.values()][0];
+  const businessId = memberships.get(owner.id).business_id;
+  const memberId = '8e2f45aa-71ab-4c85-8e88-675582f0c400';
+  memberships.set(memberId, {
+    business_id: businessId,
+    user_id: memberId,
+    email: 'staff@example.com',
+    role: 'manager'
+  });
+
+  const changed = await invoke(`workspace/team?userId=${memberId}`, 'PATCH', { role: 'cashier' },
+    'https://pos.test', signupCookie);
+  assert.equal(changed.statusCode, 200);
+  assert.equal(memberships.get(memberId).role, 'cashier');
+
+  const changedBack = await invoke(`workspace/team?userId=${memberId}`, 'PATCH', { role: 'manager' },
+    'https://pos.test', signupCookie);
+  assert.equal(changedBack.statusCode, 200);
+  assert.equal(memberships.get(memberId).role, 'manager');
+
+  const removed = await invoke(`workspace/team?userId=${memberId}`, 'DELETE', {},
+    'https://pos.test', signupCookie);
+  assert.equal(removed.statusCode, 200);
+  assert.equal(memberships.has(memberId), false);
+});
+
+test('settings lookups can be batched by key', async () => {
+  const owner = [...accounts.values()][0];
+  const businessId = memberships.get(owner.id).business_id;
+  const store = [...stores.values()].find(location => location.is_active);
+  records.set([businessId, store.id, 'settings', 'theme'].join(':'), { key: 'theme', value: 'dark' });
+
+  const response = await invoke('records/settings?ids=theme,currency', 'GET', undefined,
+    'https://pos.test', signupCookie, store.id);
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.body.records, [{ key: 'theme', value: 'dark' }]);
 });
 
 test('owners can edit stores and cannot delete the final active store', async () => {

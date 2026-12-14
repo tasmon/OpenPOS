@@ -77,6 +77,15 @@ async function getSetting(key){
   if(usesCloud()) return (await getById('settings',key))?.value ?? null;
   const s = await tx('settings'); return new Promise((res,rej)=>{ const r = s.get(key); r.onsuccess=()=>res(r.result? r.result.value : null); r.onerror=()=>rej(r.error); });
 }
+async function getSettings(keys){
+  if(usesCloud()){
+    OpenPOSCloud.requireContext();
+    return (await OpenPOSCloud.recordsRequest('settings',{ids:keys})).records;
+  }
+  const settings=await getAll('settings');
+  const values=new Map(settings.map(setting=>[setting.key,setting.value]));
+  return keys.filter(key=>values.has(key)).map(key=>({key,value:values.get(key)}));
+}
 async function setSetting(key,value){
   if(usesCloud()) return saveCloudRecord('settings',{key,value},'PUT');
   const s = await tx('settings','readwrite'); return new Promise((res,rej)=>{ const r = s.put({key,value}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
@@ -135,4 +144,4 @@ async function del(storeName, id, options = {}){
 }
 
 // Expose API
-window.OpenPOSDB = {openDB,add,put,getAll,getById,del,clearStore,getSetting,setSetting,exportDB,importDB,exportBackup,importBackupFile};
+window.OpenPOSDB = {openDB,add,put,getAll,getById,del,clearStore,getSetting,getSettings,setSetting,exportDB,importDB,exportBackup,importBackupFile};

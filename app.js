@@ -36,7 +36,7 @@
     showRuntimeError('Unhandled promise rejection',ev.reason);
   });
 
-  await OpenPOSCloud.initialize();
+  const cloudInitialization = OpenPOSCloud.initialize();
   if(!OpenPOSCloud.enabled) await OpenPOSDB.openDB();
   const pages = document.querySelectorAll('.page'); function showById(id){ pages.forEach(p=>p.style.display = p.id===id ? 'block' : 'none'); }
   const nav = document.getElementById('main-nav'); const loginBtn = document.getElementById('login-btn'); const currentUserSpan = document.getElementById('current-user'); const userAreaEl = document.getElementById('user-area');
@@ -237,9 +237,7 @@ async function onLogin(){
   if(appError){ appError.hidden=true; appError.textContent=''; }
   showById('page-pos');
   await loadSettings();
-  await renderProducts();
-  await renderCustomers();
-  await loadLatestSale();
+  await Promise.all([renderProducts(),renderCustomers(),loadLatestSale()]);
   if(u && u.role === 'admin') await renderUsersList();
 }
 
@@ -1950,11 +1948,21 @@ function updateCustomCurrencyOption(code,symbol){
 }
 
 async function loadSettings(){
-  const theme=await OpenPOSDB.getSetting('theme')||'light';
-  const lang=await OpenPOSDB.getSetting('language')||'en';
-  const currency=await OpenPOSDB.getSetting('currency')||'USD';
-  const customCode=await OpenPOSDB.getSetting('currency.customCode')||'';
-  const customSymbol=await OpenPOSDB.getSetting('currency.customSymbol')||'';
+  const savedSettings=await OpenPOSDB.getSettings([
+    'theme','language','currency','currency.customCode','currency.customSymbol',
+    'tax.rate','biz.name','biz.email','biz.phone','biz.address'
+  ]);
+  const settings=new Map(savedSettings.map(({key,value})=>[key,value]));
+  const theme=settings.get('theme')||'light';
+  const lang=settings.get('language')||'en';
+  const currency=settings.get('currency')||'USD';
+  const customCode=settings.get('currency.customCode')||'';
+  const customSymbol=settings.get('currency.customSymbol')||'';
+  moneyFormatOptionsPromise=Promise.resolve({
+    currency,
+    language:lang||navigator.language||'en-US',
+    symbol:customSymbol||customCode||'¤'
+  });
   document.documentElement.setAttribute('data-theme',theme);
   themeSelect.value=theme;
   langSelect.value=lang;
@@ -1968,13 +1976,13 @@ async function loadSettings(){
   document.getElementById('custom-currency-form').hidden=currency!=='CUSTOM';
   await applyLanguage(lang);
   // tax rate setting
-  const taxRateEl = document.getElementById('tax-rate'); const taxSetting = await OpenPOSDB.getSetting('tax.rate'); if(taxRateEl) taxRateEl.value = taxSetting || 0; if(taxRateEl && !taxRateEl.dataset.listenerAttached){ taxRateEl.dataset.listenerAttached='true'; taxRateEl.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('tax.rate', taxRateEl.value); renderCart(); }); }
+  const taxRateEl = document.getElementById('tax-rate'); const taxSetting = settings.get('tax.rate'); if(taxRateEl) taxRateEl.value = taxSetting || 0; if(taxRateEl && !taxRateEl.dataset.listenerAttached){ taxRateEl.dataset.listenerAttached='true'; taxRateEl.addEventListener('change', async ()=>{ await OpenPOSDB.setSetting('tax.rate', taxRateEl.value); renderCart(); }); }
   // load business settings into inputs if present
   const bizNameEl = document.getElementById('biz-name'); const bizEmailEl = document.getElementById('biz-email'); const bizPhoneEl = document.getElementById('biz-phone'); const bizAddrEl = document.getElementById('biz-address');
-  if(bizNameEl) bizNameEl.value = await OpenPOSDB.getSetting('biz.name') || '';
-  if(bizEmailEl) bizEmailEl.value = await OpenPOSDB.getSetting('biz.email') || '';
-  if(bizPhoneEl) bizPhoneEl.value = await OpenPOSDB.getSetting('biz.phone') || '';
-  if(bizAddrEl) bizAddrEl.value = await OpenPOSDB.getSetting('biz.address') || '';
+  if(bizNameEl) bizNameEl.value = settings.get('biz.name') || '';
+  if(bizEmailEl) bizEmailEl.value = settings.get('biz.email') || '';
+  if(bizPhoneEl) bizPhoneEl.value = settings.get('biz.phone') || '';
+  if(bizAddrEl) bizAddrEl.value = settings.get('biz.address') || '';
 }
 
 const storeForm=document.getElementById('store-form');
@@ -2338,8 +2346,12 @@ document.getElementById('export-report-pdf').addEventListener('click',async ()=>
   setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },200);
 });
 
-if(OpenPOSCloud.enabled && !OpenPOSCloud.getError()){
-  if(OpenPOSCloud.currentUser()){
+document.body.classList.remove('app-loading');
+if(OpenPOSCloud.enabled){
+  await cloudInitialization;
+  if(OpenPOSCloud.getError()){
+    document.getElementById('auth-error').textContent=OpenPOSCloud.getError().message;
+  }else if(OpenPOSCloud.currentUser()){
     try{ await onLogin(); }
     catch(err){
       console.error('Could not open cloud workspace:',err);
@@ -2349,6 +2361,4 @@ if(OpenPOSCloud.enabled && !OpenPOSCloud.getError()){
     }
   }
 }
-
-document.body.classList.remove('app-loading');
 })();

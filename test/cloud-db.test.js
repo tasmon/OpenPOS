@@ -14,6 +14,7 @@ function createCloudDatabase() {
     recordsRequest: async (collection, options = {}) => {
       calls.push({ collection, ...options });
       if (options.method === 'POST') return { id: 'new-id' };
+      if (options.ids) return { records: [{ key: 'theme', value: 'dark' }] };
       if (!options.method && options.id !== undefined) return { data: { id: options.id } };
       if (!options.method) return { records: [{ id: 'record-1' }] };
       return { ok: true };
@@ -39,6 +40,9 @@ test('browser cloud mode never opens IndexedDB and uses the authenticated record
   assert.deepEqual(await db.getById('products', 'record-1', { storeId: 'store-two' }), { id: 'record-1' });
   await db.del('products', 'record-1');
   await db.clearStore('products');
+  assert.deepEqual(Array.from(await db.getSettings(['theme', 'currency'])), [
+    { key: 'theme', value: 'dark' }
+  ]);
   await db.setSetting('theme', 'dark');
 
   assert.deepEqual(calls.map(({ collection, method, id }) => [collection, method, id]), [
@@ -48,6 +52,7 @@ test('browser cloud mode never opens IndexedDB and uses the authenticated record
     ['products', undefined, 'record-1'],
     ['products', 'DELETE', 'record-1'],
     ['products', 'DELETE', undefined],
+    ['settings', undefined, undefined],
     ['settings', 'PUT', 'theme']
   ]);
   assert.equal(calls[3].storeId, 'store-two');

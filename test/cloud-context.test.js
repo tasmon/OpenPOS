@@ -166,3 +166,34 @@ test('store updates and deletes call the scoped workspace endpoints', async () =
     call.url === '/api/workspace/stores/store-two' && call.options.method === 'DELETE'
   ));
 });
+
+test('team role changes and removals use the stable team endpoint', async () => {
+  const { cloud, calls } = createCloudModule();
+  await cloud.initialize();
+  await cloud.loadWorkspace();
+
+  await cloud.updateMemberRole('member-id', 'cashier');
+  await cloud.removeMember('member-id');
+
+  assert.ok(calls.some(call =>
+    call.url === '/api/workspace/team?userId=member-id' &&
+    call.options.method === 'PATCH' &&
+    JSON.parse(call.options.body).role === 'cashier'
+  ));
+  assert.ok(calls.some(call =>
+    call.url === '/api/workspace/team?userId=member-id' && call.options.method === 'DELETE'
+  ));
+});
+
+test('settings can be fetched by key in a single cloud records request', async () => {
+  const { cloud, calls } = createCloudModule();
+  await cloud.initialize();
+  await cloud.loadWorkspace();
+
+  await cloud.recordsRequest('settings', { ids: ['theme', 'currency'] });
+
+  assert.ok(calls.some(call =>
+    call.url === '/api/records/settings?ids=theme%2Ccurrency' &&
+    call.options.method === 'GET'
+  ));
+});
