@@ -66,12 +66,31 @@
     });
   }
 
+let moneyFormatOptionsPromise=null;
+function invalidateMoneyFormatOptions(){ moneyFormatOptionsPromise=null; }
+async function getMoneyFormatOptions(){
+  if(!moneyFormatOptionsPromise){
+    moneyFormatOptionsPromise=Promise.all([
+      OpenPOSDB.getSetting('currency'),
+      OpenPOSDB.getSetting('language'),
+      OpenPOSDB.getSetting('currency.customSymbol'),
+      OpenPOSDB.getSetting('currency.customCode')
+    ]).then(([currency,language,customSymbol,customCode])=>({
+      currency:currency||'USD',
+      language:language||navigator.language||'en-US',
+      symbol:customSymbol||customCode||'¤'
+    })).catch(error=>{
+      moneyFormatOptionsPromise=null;
+      throw error;
+    });
+  }
+  return moneyFormatOptionsPromise;
+}
+
 // Utility to format currency according to setting
 async function formatMoney(value){
-  const curr=await OpenPOSDB.getSetting('currency')||'USD';
-  const lang=await OpenPOSDB.getSetting('language')||navigator.language||'en-US';
+  const {currency:curr,language:lang,symbol}=await getMoneyFormatOptions();
   if(curr==='CUSTOM'){
-    const symbol=await OpenPOSDB.getSetting('currency.customSymbol')||await OpenPOSDB.getSetting('currency.customCode')||'¤';
     let amount;
     try{ amount=new Intl.NumberFormat(lang,{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(value)); }
     catch{ amount=Number(value).toFixed(2); }
@@ -330,6 +349,7 @@ async function renderStoreSwitcher(){
       cart=[];
       selectedCustomer=null;
       document.getElementById('selected-customer').textContent='None';
+      invalidateMoneyFormatOptions();
       renderProductLocationInputs();
       await loadSettings();
       await renderProducts();
@@ -363,6 +383,7 @@ nav.querySelectorAll('button').forEach(b=>b.addEventListener('click', ()=>{ cons
 
 // Products
 const productForm = document.getElementById('product-form'); const productsList = document.getElementById('products-list');
+let renderedProducts=[];
 const productLocationFields=document.getElementById('product-location-fields');
 const productLocationOptions=document.getElementById('product-location-options');
 const productStockInput=document.getElementById('product-stock');
@@ -402,14 +423,16 @@ function renderProductLocationInputs(existingByStore = new Map()){
 }
 async function renderProducts(){
   const items = await OpenPOSDB.getAll('products');
+  renderedProducts=items;
   productsList.replaceChildren();
-  for(const item of items){
+  const prices=await Promise.all(items.map(item=>formatMoney(item.price)));
+  for(const [index,item] of items.entries()){
     const li=document.createElement('li');
     li.dataset.id=item.id;
     const label=document.createElement('span');
     label.className='item-label';
     const stockLabel=item.stock===undefined||item.stock===null?'':' · Stock: '+item.stock;
-    label.textContent=`${item.name} ${item.category?'- '+item.category:''} — ${await formatMoney(item.price)}${stockLabel}`;
+    label.textContent=`${item.name} ${item.category?'- '+item.category:''} — ${prices[index]}${stockLabel}`;
     li.appendChild(label);
     const editBtn=document.createElement('button');
     editBtn.textContent='Edit';
@@ -438,11 +461,9 @@ async function renderProducts(){
       if(!confirm(`Delete product ${item.name}?`)) return;
       try{
         if(OpenPOSCloud.enabled){
-          await Promise.all(OpenPOSCloud.stores.map(async store=>{
-            if(await OpenPOSDB.getById('products',item.id,{storeId:store.id})){
-              await OpenPOSDB.del('products',item.id,{storeId:store.id});
-            }
-          }));
+          await Promise.all(OpenPOSCloud.stores.map(store=>
+            OpenPOSDB.del('products',item.id,{storeId:store.id})
+          ));
         }else await OpenPOSDB.del('products',item.id);
         await renderProducts();
       }catch(err){
@@ -464,20 +485,20 @@ productForm.addEventListener('submit',async e=>{ e.preventDefault(); const f=new
         if(!selectedRows.length) throw new Error('Select at least one available location');
         const productId=id||crypto.randomUUID();
         const selectedStoreIds=new Set(selectedRows.map(row=>row.querySelector('.product-location-available').value));
-        for(const row of selectedRows){
+        const productUpdates=selectedRows.map(row=>{
           const storeId=row.querySelector('.product-location-available').value;
           const stock=Number(row.querySelector('.product-location-stock').value);
           if(!Number.isInteger(stock)||stock<0) throw new Error('Stock must be a non-negative whole number');
-          const existing=await OpenPOSDB.getById('products',productId,{storeId});
-          const product={id:productId,name,code,category,price,stock,...(existing?{createdAt:existing.createdAt||now}:{createdAt:now}),updatedAt:now};
-          if(existing) await OpenPOSDB.put('products',product,{storeId});
-          else await OpenPOSDB.add('products',product,{storeId});
-        }
-        for(const store of stores){
-          if(!selectedStoreIds.has(store.id)&&await OpenPOSDB.getById('products',productId,{storeId:store.id})){
-            await OpenPOSDB.del('products',productId,{storeId:store.id});
-          }
-        }
+          const existing=String(productId)===String(id)&&storeId===OpenPOSCloud.activeStore?.id
+            ? renderedProducts.find(item=>String(item.id)===String(id))
+            : null;
+          const product={id:productId,name,code,category,price,stock,createdAt:existing?.createdAt||now,updatedAt:now};
+          return OpenPOSDB.put('products',product,{storeId});
+        });
+        const productRemovals=stores
+          .filter(store=>!selectedStoreIds.has(store.id))
+          .map(store=>OpenPOSDB.del('products',productId,{storeId:store.id}));
+        await Promise.all([...productUpdates,...productRemovals]);
       }else{
         const stock=Number(f.get('stock'));
         if(!Number.isInteger(stock)||stock<0) throw new Error('Stock must be a non-negative whole number');
@@ -761,15 +782,15 @@ document.getElementById('complete-sale').addEventListener('click', async ()=>{
       const taxable=Math.max(0,subtotal-discountAmount);
       const taxAmount=taxable*(taxRate/100);
       const total=parseFloat((taxable+taxAmount).toFixed(2));
-      for(const item of cart){
+      inventoryUpdates=await Promise.all(cart.map(async item=>{
         const current=await OpenPOSDB.getById('products',item.id,{storeId:item.storeId});
         if(!current) throw new Error(`${item.name} is no longer available at this location`);
         const tracked=current.stock!==undefined&&current.stock!==null&&Number.isFinite(Number(current.stock));
-        if(!tracked) continue;
+        if(!tracked) return null;
         const stock=Number(current.stock);
         if(stock<item.qty) throw new Error(`Not enough stock for ${item.name}; only ${stock} remain`);
-        inventoryUpdates.push({...current,stock:stock-item.qty,updatedAt:new Date().toISOString(),storeId:item.storeId});
-      }
+        return {...current,stock:stock-item.qty,updatedAt:new Date().toISOString(),storeId:item.storeId};
+      })).then(updates=>updates.filter(Boolean));
       sale={
         items:cart.map(item=>({id:item.id,name:item.name,price:item.price,qty:item.qty,storeId:item.storeId})),
         customer:selectedCustomer,
@@ -790,11 +811,9 @@ document.getElementById('complete-sale').addEventListener('click', async ()=>{
     }
     let inventoryWarning='';
     try{
-      for(const update of inventoryUpdates){
-        const storeId=update.storeId;
-        delete update.storeId;
-        await OpenPOSDB.put('products',update,{storeId});
-      }
+      await Promise.all(inventoryUpdates.map(({storeId,...update})=>
+        OpenPOSDB.put('products',update,{storeId})
+      ));
     }catch(error){
       console.error('Sale was recorded, but inventory could not be updated:',error);
       inventoryWarning=' Inventory update failed: '+(error.message||error);
@@ -2035,6 +2054,7 @@ async function saveSelectSetting(select,key){
  try{
    await OpenPOSDB.setSetting(key,select.value);
    select.dataset.savedValue=select.value;
+   if(['currency','language'].includes(key)) invalidateMoneyFormatOptions();
    return true;
  }catch(error){
    select.value=previous;
@@ -2082,6 +2102,7 @@ document.getElementById('custom-currency-form').addEventListener('submit',async 
  try{
    await OpenPOSDB.setSetting('currency.customCode',code);
    await OpenPOSDB.setSetting('currency.customSymbol',symbol);
+   invalidateMoneyFormatOptions();
    await OpenPOSDB.setSetting('currency','CUSTOM');
  }catch(error){
    alert(`Could not save custom currency: ${error.message||error}`);

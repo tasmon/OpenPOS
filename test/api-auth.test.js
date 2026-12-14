@@ -85,6 +85,13 @@ async function runQuery(text, values) {
   }
   if (normalized.startsWith('insert into openpos_stores')) {
     const [id, business_id, name] = values;
+    if ([...stores.values()].some(store =>
+      store.business_id === business_id && store.is_active && store.name === name
+    )) {
+      const error = new Error('Duplicate active store name');
+      error.code = '23505';
+      throw error;
+    }
     stores.set(id, { id, business_id, name, address: '', is_active: true });
     return [];
   }
@@ -204,6 +211,12 @@ test('owners can edit stores and cannot delete the final active store', async ()
   const deleted = await invoke(`workspace/stores/${store.id}`, 'DELETE', {}, 'https://pos.test', signupCookie);
   assert.equal(deleted.statusCode, 200);
   assert.equal(stores.get(store.id).is_active, false);
+
+  const recreated = await invoke('workspace/stores', 'POST', {
+    name: 'Renamed Shop',
+    address: 'New address'
+  }, 'https://pos.test', signupCookie);
+  assert.equal(recreated.statusCode, 201);
   assert.equal(memberships.get(account.id).role, 'owner');
 });
 
