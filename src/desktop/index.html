@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en" data-edition="desktop">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self' about:">
+  <title>OpenPOS Desktop</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="desktop.css">
+  <script src="theme-boot.js"></script>
+</head>
+<body class="app-loading">
+  <div id="startup-screen" class="startup-screen" role="status" aria-live="polite">
+    <img src="icon.png" alt="">
+    <strong>OpenPOS Desktop</strong>
+    <span>Starting…</span>
+  </div>
+
+  <!-- Signed-out views -->
+  <div id="public-view" class="gate" hidden>
+    <aside class="gate-brand">
+      <div class="gate-brand-top">
+        <img src="icon.png" alt="" class="gate-logo">
+        <div><strong>OpenPOS Desktop</strong><span>Version {{VERSION}}</span></div>
+      </div>
+      <div class="gate-brand-copy">
+        <h1>Your shop.<br>Your computer.</h1>
+        <p>A complete point of sale that works without internet. Products, customers, sales and reports never leave this device.</p>
+      </div>
+      <ul class="gate-points">
+        <li><i data-icon="offline"></i>Works fully offline</li>
+        <li><i data-icon="users"></i>Separate accounts for each cashier</li>
+        <li><i data-icon="download"></i>Portable, encrypted backups</li>
+      </ul>
+    </aside>
+
+    <main class="gate-main">
+      <section id="first-run" class="gate-panel" hidden>
+        <span class="eyebrow">Welcome</span>
+        <h2>Set up OpenPOS Desktop</h2>
+        <p class="muted">Create the administrator account for this computer. You can add cashiers and managers later.</p>
+        <form id="create-form" class="stack-form" autocomplete="off">
+          <label class="field"><span class="field-label">Username</span><input name="username" required maxlength="60" autocomplete="username"></label>
+          <div class="field-row">
+            <label class="field"><span class="field-label">Password</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+            <label class="field"><span class="field-label">Confirm password</span><input name="confirm" type="password" required minlength="8" autocomplete="new-password"></label>
+          </div>
+          <fieldset class="qa-fieldset">
+            <legend>Security questions <small>(answer at least two — used to reset a forgotten password)</small></legend>
+            <div class="qa-row">
+              <select name="q1" aria-label="Question 1"><option value="parents_meet">City where your parents met</option><option value="childhood_nick">Childhood nickname</option><option value="favourite_cousin">Favourite cousin's name</option></select>
+              <input name="a1" placeholder="Answer" aria-label="Answer 1" autocomplete="off">
+            </div>
+            <div class="qa-row">
+              <select name="q2" aria-label="Question 2"><option value="mother_maiden">Mother's maiden name</option><option value="first_school">First school</option><option value="first_pet">First pet's name</option></select>
+              <input name="a2" placeholder="Answer" aria-label="Answer 2" autocomplete="off">
+            </div>
+            <div class="qa-row">
+              <select name="q3" aria-label="Question 3"><option value="fav_teacher">Favourite teacher</option><option value="dream_city">Dream city</option><option value="best_friend">Best friend's name</option></select>
+              <input name="a3" placeholder="Answer" aria-label="Answer 3" autocomplete="off">
+            </div>
+          </fieldset>
+          <button type="submit" class="btn btn-primary btn-lg">Create administrator &amp; start</button>
+          <button type="button" id="restore-first-run" class="btn btn-ghost">Restore from a backup instead</button>
+        </form>
+        <p id="create-error" class="form-message" role="alert"></p>
+      </section>
+
+      <section id="auth-gate" class="gate-panel gate-panel-narrow" hidden>
+        <h2 id="auth-title">Sign in</h2>
+        <p class="muted" id="auth-subtitle">Use your local OpenPOS account.</p>
+        <form id="login-form" class="stack-form">
+          <label class="field"><span class="field-label">Username</span><input name="username" required autocomplete="username"></label>
+          <label class="field"><span class="field-label">Password</span><input name="password" type="password" required autocomplete="current-password"></label>
+          <button type="submit" class="btn btn-primary btn-lg">Sign in</button>
+        </form>
+        <p id="auth-error" class="form-message" role="alert"></p>
+        <div class="auth-switch">
+          <button id="forgot-pw" class="link-button" type="button">Forgot password?</button>
+        </div>
+        <p class="fine-print">New users are added by an admin from the Users page.</p>
+      </section>
+    </main>
+  </div>
+
+  <!-- Signed-in app -->
+  <div id="app-view" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <img src="icon.png" alt="" class="brand-logo">
+        <div><strong id="sidebar-business">OpenPOS</strong><span>Desktop · Offline</span></div>
+      </div>
+      <nav id="main-nav" class="side-nav" aria-label="Main">
+        <button type="button" data-page="pos"><i data-icon="cart"></i><span data-nav-label="pos">Checkout</span></button>
+        <button type="button" data-page="products"><i data-icon="products"></i><span data-nav-label="products">Products</span></button>
+        <button type="button" data-page="customers"><i data-icon="customers"></i><span data-nav-label="customers">Customers</span></button>
+        <button type="button" data-page="reports"><i data-icon="reports"></i><span data-nav-label="reports">Reports</span></button>
+        <div class="side-nav-section">Manage</div>
+        <button type="button" data-page="users"><i data-icon="users"></i><span data-nav-label="users">Users</span></button>
+        <button type="button" data-page="settings"><i data-icon="settings"></i><span data-nav-label="settings">Settings</span></button>
+        <button type="button" data-page="help"><i data-icon="help"></i><span data-nav-label="help">Help</span></button>
+        <button type="button" data-page="about"><i data-icon="about"></i><span data-nav-label="about">About</span></button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="status-pill"><span class="status-dot"></span>Offline · saved on this computer</div>
+        <div class="user-menu-wrap">
+          <button id="user-menu-button" class="user-button" type="button" aria-haspopup="menu" aria-expanded="false">
+            <span class="avatar" id="user-avatar">?</span>
+            <span class="user-meta"><strong id="current-user">—</strong><small id="current-role"></small></span>
+          </button>
+          <div id="user-menu" class="menu menu-up" role="menu" hidden>
+            <button type="button" role="menuitem" data-action="password"><i data-icon="key"></i><span>Change password</span></button>
+            <button type="button" role="menuitem" data-action="logout"><i data-icon="logout"></i><span>Sign out</span></button>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <main id="main" class="content">
+      <!-- @include shared/pages.html -->
+    </main>
+  </div>
+
+  <script src="cloud-stub.js"></script>
+  <script src="i18n.js"></script>
+  <script src="ui.js"></script>
+  <script src="db.js"></script>
+  <script src="auth.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

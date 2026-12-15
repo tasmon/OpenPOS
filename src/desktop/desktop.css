@@ -1,0 +1,95 @@
+/* OpenPOS Desktop: full-window sign-in gate and a sidebar app shell tuned for
+   counter use (dense tables, large touch targets at checkout, keyboard-first). */
+:root { --sidebar-w: 236px; --sidebar-bg: #0f172a; --sidebar-fg: #cbd5e1; --sidebar-muted: #64748b; --sidebar-hover: #1e293b; --sidebar-active: #1f6feb; }
+[data-theme="dark"] { --sidebar-bg: #070a10; --sidebar-hover: #141a26; }
+[data-theme="solar"] { --sidebar-bg: #2b1d0e; --sidebar-hover: #3d2a15; --sidebar-active: #c2630a; }
+[data-theme="forest"] { --sidebar-bg: #0e2a1c; --sidebar-hover: #173a28; --sidebar-active: #15803d; }
+[data-theme="cloud"] { --sidebar-bg: #0c2638; --sidebar-hover: #143650; --sidebar-active: #0e7ab8; }
+[data-theme="hc"] { --sidebar-bg: #000; --sidebar-fg: #fff; --sidebar-muted: #ccc; --sidebar-hover: #222; --sidebar-active: #00e5ff; }
+
+html, body { height: 100%; }
+body { overflow: hidden; user-select: none; }
+input, textarea, .data-table td, .dialog-body, .doc-card, .about-card, .recovery-codes { user-select: text; }
+.brand-logo { width: 34px; height: 34px; border-radius: 9px; }
+
+/* ---- Sign-in gate ---- */
+.gate { display: grid; grid-template-columns: minmax(320px, 42%) 1fr; height: 100vh; }
+.gate-brand {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 40px clamp(28px, 4vw, 56px);
+  background:
+    radial-gradient(600px 400px at 100% 0%, color-mix(in srgb, var(--sidebar-active) 45%, transparent), transparent 70%),
+    linear-gradient(160deg, var(--sidebar-bg), color-mix(in srgb, var(--sidebar-bg) 80%, #000));
+  color: #e2e8f0;
+}
+.gate-brand-top { display: flex; align-items: center; gap: 12px; }
+.gate-logo { width: 44px; height: 44px; border-radius: 12px; }
+.gate-brand-top strong, .gate-brand-top span { display: block; }
+.gate-brand-top span { color: #94a3b8; font-size: .8rem; }
+.gate-brand-copy h1 { color: #fff; font-size: clamp(2rem, 3.6vw, 2.9rem); line-height: 1.08; letter-spacing: -.04em; }
+.gate-brand-copy p { max-width: 420px; margin-top: 14px; color: #cbd5e1; font-size: 1rem; }
+.gate-points { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; color: #cbd5e1; font-size: .92rem; }
+.gate-points li { display: flex; align-items: center; gap: 10px; }
+.gate-points i { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 8px; background: rgba(255, 255, 255, .08); color: #fff; }
+.gate-main { display: grid; place-items: center; padding: 32px; overflow: auto; }
+.gate-panel { width: min(560px, 100%); }
+.gate-panel-narrow { width: min(380px, 100%); }
+.gate-panel h2 { margin-bottom: 6px; font-size: 1.6rem; letter-spacing: -.03em; }
+.gate-panel > .muted { margin-bottom: 22px; }
+.gate-panel .btn-lg { width: 100%; }
+.auth-switch { margin-top: 14px; text-align: center; }
+.fine-print { margin-top: 26px; color: var(--muted); font-size: .8rem; text-align: center; }
+.qa-fieldset { display: grid; gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.qa-fieldset legend { padding: 0 6px; color: var(--fg-2); font-size: .82rem; font-weight: 700; }
+.qa-fieldset legend small { color: var(--muted); font-weight: 500; }
+.qa-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* ---- App shell ---- */
+.app-shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); height: 100vh; }
+.sidebar { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 14px 10px; background: var(--sidebar-bg); color: var(--sidebar-fg); }
+.sidebar-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; }
+.sidebar-brand strong { display: block; overflow: hidden; max-width: 160px; color: #fff; font-size: .95rem; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-brand span { display: block; color: var(--sidebar-muted); font-size: .74rem; }
+.side-nav { display: grid; gap: 2px; align-content: start; flex: 1; overflow: auto; }
+.side-nav button {
+  display: flex; align-items: center; gap: 11px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--sidebar-fg); font: 600 .9rem var(--font); text-align: left; cursor: pointer;
+}
+.side-nav button:hover { background: var(--sidebar-hover); color: #fff; }
+.side-nav button[aria-current="page"] { background: var(--sidebar-active); color: #fff; }
+[data-theme="hc"] .side-nav button[aria-current="page"] { color: #000; }
+.side-nav-section { margin: 14px 12px 4px; color: var(--sidebar-muted); font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.sidebar-footer { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.status-pill { display: flex; align-items: center; gap: 8px; padding: 6px 10px; color: var(--sidebar-muted); font-size: .76rem; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .2); }
+.sidebar .user-button { width: 100%; color: #fff; }
+.sidebar .user-button:hover { background: var(--sidebar-hover); }
+.sidebar .avatar { background: rgba(255, 255, 255, .12); color: #fff; }
+.sidebar .user-meta small { color: var(--sidebar-muted); }
+.sidebar .menu { width: 100%; }
+.content { min-width: 0; height: 100vh; padding: 22px 26px 36px; overflow: auto; }
+
+/* Checkout fills the window: catalog scrolls, cart stays docked. */
+.page-pos { height: 100%; }
+.page-pos .pos-layout { height: 100%; grid-template-columns: minmax(0, 1fr) 400px; }
+.page-pos .pos-catalog { height: 100%; grid-template-rows: auto auto auto 1fr; min-height: 0; }
+.page-pos .product-grid { min-height: 0; overflow: auto; padding: 2px 4px 12px 2px; }
+.page-pos .pos-cart { position: relative; top: 0; height: 100%; max-height: none; }
+.product-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.table-wrap { max-height: calc(100vh - 230px); }
+
+@media (max-width: 1180px) {
+  :root { --sidebar-w: 72px; }
+  .sidebar-brand div, .side-nav button span, .side-nav-section, .status-pill, .sidebar .user-meta { display: none; }
+  .sidebar-brand { justify-content: center; padding: 4px 0 16px; }
+  .side-nav button { justify-content: center; padding: 0; }
+  .sidebar .user-button { justify-content: center; }
+  .sidebar .menu { width: 210px; }
+  .page-pos .pos-layout { grid-template-columns: minmax(0, 1fr) 340px; }
+}
+@media (max-width: 900px) {
+  .gate { grid-template-columns: 1fr; }
+  .gate-brand { display: none; }
+  body { overflow: auto; }
+  .page-pos .pos-layout { height: auto; grid-template-columns: 1fr; }
+  .page-pos .pos-cart { height: auto; }
+}

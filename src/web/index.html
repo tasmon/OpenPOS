@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en" data-edition="web">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1f6feb">
+  <meta name="description" content="OpenPOS is a free, open-source point of sale for small shops: checkout, products, customers, receipts and reports.">
+  <title>OpenPOS — free point of sale</title>
+  <link rel="icon" href="icon.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="web.css">
+  <script src="theme-boot.js"></script>
+</head>
+<body class="app-loading">
+  <div id="startup-screen" class="startup-screen" role="status" aria-live="polite">
+    <img src="icon.png" alt="">
+    <strong>OpenPOS</strong>
+    <span>Opening your workspace…</span>
+  </div>
+
+  <!-- Signed-out views -->
+  <div id="public-view" class="public-view" hidden>
+    <header class="public-header">
+      <a class="brand" href="./"><img src="icon.png" alt="" class="brand-logo"><span>OpenPOS</span></a>
+      <nav class="public-links" aria-label="Site">
+        <a href="#downloads">Desktop app</a>
+        <a href="https://github.com/tasmon/OpenPOS" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </header>
+
+    <main class="public-main">
+      <section id="auth-gate" class="landing" hidden>
+        <div class="landing-copy">
+          <span class="eyebrow">Free &amp; open source</span>
+          <h1>Every sale, one clear view.</h1>
+          <p class="lead">Checkout, products, stock, customers and reports for your shop — in the browser with your team, or offline on your own computer.</p>
+          <ul class="feature-list">
+            <li><i data-icon="store"></i><span><strong>Multiple locations</strong> with separate stock per store</span></li>
+            <li><i data-icon="users"></i><span><strong>Team roles</strong> for owners, admins, managers and cashiers</span></li>
+            <li><i data-icon="reports"></i><span><strong>Reports &amp; receipts</strong> with CSV and PDF export</span></li>
+          </ul>
+          <div id="downloads" class="download-panel">
+            <div class="download-head">
+              <img src="icon.png" alt="">
+              <div><strong>OpenPOS Desktop</strong><span>Offline. No account needed. Data stays on your computer.</span></div>
+            </div>
+            <div class="download-buttons">
+              <a class="btn btn-secondary" href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS-Setup.exe"><i data-icon="download"></i><span>Windows</span></a>
+              <a class="btn btn-secondary" href="https://github.com/tasmon/OpenPOS/releases/latest/download/OpenPOS.AppImage"><i data-icon="download"></i><span>Linux AppImage</span></a>
+              <a class="btn btn-ghost" href="https://github.com/tasmon/OpenPOS/releases/latest" target="_blank" rel="noopener noreferrer">All downloads</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-card card">
+          <h2 id="auth-title">Sign in</h2>
+          <p class="muted" id="auth-subtitle">Use your email address to continue.</p>
+          <form id="login-form" class="stack-form">
+            <label class="field"><span class="field-label">Email address</span><input name="email" type="email" autocomplete="email" placeholder="you@business.com" required></label>
+            <label class="field"><span class="field-label">Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+            <button type="submit" class="btn btn-primary btn-lg" id="login-submit">Sign in</button>
+          </form>
+          <p id="auth-error" class="form-message" role="alert"></p>
+          <div class="auth-switch">
+            <span id="auth-switch-text">New to OpenPOS?</span>
+            <button id="show-create" class="link-button" type="button">Create an account</button>
+          </div>
+          <div class="auth-switch" id="forgot-row">
+            <span>Forgot your password?</span>
+            <button id="forgot-pw" class="link-button" type="button">Use a recovery code</button>
+          </div>
+          <p class="fine-print">OpenPOS never sends email. Your email address is only your login name.</p>
+        </div>
+      </section>
+
+      <section id="password-reset" class="center-view" hidden>
+        <div class="card narrow-card">
+          <h2>Reset your password</h2>
+          <p class="muted">Use one of the recovery codes shown when you created your account. Each code works once.</p>
+          <form id="password-reset-form" class="stack-form">
+            <label class="field"><span class="field-label">Email address</span><input name="email" type="email" autocomplete="email" required></label>
+            <label class="field"><span class="field-label">Recovery code</span><input name="recoveryCode" autocomplete="off" placeholder="32-character code" required></label>
+            <label class="field"><span class="field-label">New password</span><input name="password" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters" required></label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Reset password</button>
+              <button id="cancel-password-reset" class="btn btn-ghost" type="button">Back to sign in</button>
+            </div>
+          </form>
+          <p id="password-reset-error" class="form-message" role="alert"></p>
+        </div>
+      </section>
+
+      <section id="workspace-setup" class="center-view" hidden>
+        <div class="card narrow-card">
+          <span class="eyebrow">Business setup</span>
+          <h2>Create your workspace</h2>
+          <p class="muted">Name your business and its first store. You can add locations and invite your team later. Joining someone else's business? Open the invitation link they sent you.</p>
+          <form id="workspace-form" class="stack-form">
+            <label class="field"><span class="field-label">Business name</span><input name="businessName" placeholder="e.g. Northstar Market" required maxlength="120"></label>
+            <label class="field"><span class="field-label">First store name</span><input name="storeName" placeholder="e.g. Downtown" required maxlength="120"></label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Create workspace</button>
+              <button id="workspace-signout" type="button" class="btn btn-ghost">Sign out</button>
+            </div>
+          </form>
+          <p id="workspace-error" class="form-message" role="alert"></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="public-footer">
+      <span>OpenPOS {{VERSION}} · GNU GPL v3.0</span>
+      <a href="https://www.linkcore.xyz/make-a-donation" target="_blank" rel="noopener noreferrer">Support the project</a>
+    </footer>
+  </div>
+
+  <!-- Signed-in app -->
+  <div id="app-view" class="app-shell" hidden>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="OpenPOS home"><img src="icon.png" alt="" class="brand-logo"><span class="brand-name">OpenPOS</span></a>
+      <nav id="main-nav" class="main-nav" aria-label="Main">
+        <button type="button" data-page="pos"><i data-icon="cart"></i><span data-nav-label="pos">Checkout</span></button>
+        <button type="button" data-page="products"><i data-icon="products"></i><span data-nav-label="products">Products</span></button>
+        <button type="button" data-page="customers"><i data-icon="customers"></i><span data-nav-label="customers">Customers</span></button>
+        <button type="button" data-page="users"><i data-icon="users"></i><span data-nav-label="users">Team</span></button>
+        <button type="button" data-page="reports"><i data-icon="reports"></i><span data-nav-label="reports">Reports</span></button>
+        <button type="button" data-page="settings"><i data-icon="settings"></i><span data-nav-label="settings">Settings</span></button>
+        <button type="button" data-page="help"><i data-icon="help"></i><span data-nav-label="help">Help</span></button>
+      </nav>
+      <div class="topbar-end">
+        <label id="store-switcher" class="store-switcher" hidden>
+          <i data-icon="store"></i>
+          <select id="active-store" aria-label="Active store"></select>
+        </label>
+        <div class="user-menu-wrap">
+          <button id="user-menu-button" class="user-button" type="button" aria-haspopup="menu" aria-expanded="false">
+            <span class="avatar" id="user-avatar">?</span>
+            <span class="user-meta"><strong id="current-user">—</strong><small id="current-role"></small></span>
+          </button>
+          <div id="user-menu" class="menu" role="menu" hidden>
+            <div class="menu-heading" id="user-menu-business"></div>
+            <button type="button" role="menuitem" data-action="settings"><i data-icon="settings"></i><span>Settings</span></button>
+            <button type="button" role="menuitem" data-action="about"><i data-icon="about"></i><span>About OpenPOS</span></button>
+            <button type="button" role="menuitem" data-action="install" hidden><i data-icon="download"></i><span>Install app</span></button>
+            <button type="button" role="menuitem" data-action="logout"><i data-icon="logout"></i><span>Sign out</span></button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main id="main" class="content">
+      <!-- @include shared/pages.html -->
+    </main>
+  </div>
+
+  <script src="cloud.js"></script>
+  <script src="i18n.js"></script>
+  <script src="ui.js"></script>
+  <script src="db.js"></script>
+  <script src="auth.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

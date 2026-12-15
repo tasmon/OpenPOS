@@ -1,0 +1,93 @@
+{
+  "name": "openpos",
+  "version": "4.0.0",
+  "description": "Open-source point-of-sale app for web, Windows, and Linux",
+  "author": {
+    "name": "Tasmon Islam",
+    "email": "tasmon@outlook.com"
+  },
+  "homepage": "https://pos.linkcore.xyz",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tasmon/OpenPOS.git"
+  },
+  "desktopName": "openpos",
+  "license": "GPL-3.0-only",
+  "main": "build/desktop/main.cjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs all",
+    "build:web": "node scripts/build.mjs web",
+    "build:desktop": "node scripts/build.mjs desktop",
+    "start": "node scripts/build.mjs desktop && electron .",
+    "preview:web": "node scripts/build.mjs web && npx --yes serve build/web",
+    "test": "node scripts/build.mjs all && node --test",
+    "dist": "node scripts/build.mjs desktop && electron-builder --publish never",
+    "dist:win": "node scripts/build.mjs desktop && electron-builder --win nsis --publish never",
+    "dist:linux": "node scripts/build.mjs desktop && electron-builder --linux AppImage deb --publish never"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "overrides": {
+    "tar": "^8.1.7"
+  },
+  "build": {
+    "appId": "xyz.linkcore.openpos",
+    "productName": "OpenPOS Desktop",
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "build/desktop/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "OpenPOS-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "OpenPOS Desktop"
+    },
+    "linux": {
+      "icon": "assets/512x512.png",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Office",
+      "syncDesktopName": true,
+      "maintainer": "Tasmon Islam <tasmon@outlook.com>",
+      "artifactName": "OpenPOS.${ext}"
+    }
+  }
+}

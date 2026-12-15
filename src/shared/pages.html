@@ -1,0 +1,422 @@
+      <!-- Checkout -->
+      <section id="page-pos" class="page page-pos" hidden>
+        <div class="pos-layout">
+          <div class="pos-catalog">
+            <div class="pos-toolbar">
+              <label class="search-field search-field-lg">
+                <i data-icon="search"></i>
+                <input id="product-search" type="search" placeholder="Search by name, SKU or category" autocomplete="off" data-i18n-placeholder="searchPlaceholder" aria-label="Search products">
+                <kbd class="kbd-hint">F2</kbd>
+              </label>
+              <button id="scan-barcode-btn" class="btn btn-secondary" type="button" title="Scan a barcode"><i data-icon="scan"></i><span data-i18n="scanBarcode">Scan barcode</span></button>
+            </div>
+            <div id="category-chips" class="chips" aria-label="Filter by category"></div>
+            <p id="app-error" class="banner banner-error" role="alert" hidden></p>
+            <div id="product-grid" class="product-grid"></div>
+            <div id="product-grid-empty" class="empty-state" hidden>
+              <strong>No products yet</strong>
+              <span id="product-grid-empty-text">Add products from the Products page to start selling.</span>
+            </div>
+          </div>
+
+          <aside class="pos-cart" aria-label="Current sale">
+            <header class="cart-header">
+              <div>
+                <h2>Current sale</h2>
+                <span id="cart-count" class="muted">No items</span>
+              </div>
+              <button id="clear-cart" class="btn btn-ghost btn-sm" type="button"><i data-icon="trash"></i><span>Clear</span></button>
+            </header>
+            <button id="select-customer" class="customer-picker" type="button" title="Choose customer (F4)">
+              <i data-icon="user"></i>
+              <span class="customer-picker-text"><small data-i18n="customerLabel">Customer</small><strong id="selected-customer">Walk-in customer</strong></span>
+              <kbd class="kbd-hint">F4</kbd>
+            </button>
+            <ul id="cart-list" class="cart-list"></ul>
+            <div id="cart-empty" class="cart-empty">
+              <i data-icon="cart" data-icon-size="28"></i>
+              <span>Select products to add them to this sale.</span>
+            </div>
+            <div class="cart-summary">
+              <div class="summary-row"><span>Subtotal</span><span id="cart-subtotal">0.00</span></div>
+              <div class="summary-row">
+                <label for="cart-discount">Discount (%)</label>
+                <input id="cart-discount" class="input-sm" type="number" min="0" max="100" step="0.01" value="0" inputmode="decimal">
+              </div>
+              <div class="summary-row summary-minor"><span>Discount</span><span id="cart-discount-amount">0.00</span></div>
+              <div class="summary-row summary-minor"><span>Tax <span id="cart-tax-rate"></span></span><span id="cart-tax">0.00</span></div>
+              <div class="summary-row summary-total"><span data-i18n="totalLabel">Total</span><span id="cart-total">0.00</span></div>
+            </div>
+            <button id="complete-sale" class="btn btn-primary btn-xl" type="button"><span data-i18n="completeSale">Complete sale</span><kbd>F9</kbd></button>
+            <button id="print-receipt-btn" class="btn btn-ghost btn-sm" type="button"><i data-icon="printer"></i><span id="print-receipt-label">Reprint last receipt</span></button>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Products -->
+      <section id="page-products" class="page" hidden>
+        <header class="page-header">
+          <div>
+            <h1 data-i18n="productsTitle">Products</h1>
+            <p class="page-subtitle">Prices, SKUs and stock<!-- @if web --> for each location<!-- @endif -->.</p>
+          </div>
+          <div class="page-actions">
+            <button id="import-products-csv" class="btn btn-secondary" type="button"><i data-icon="upload"></i><span>Import CSV</span></button>
+            <button id="export-products-csv" class="btn btn-secondary" type="button"><i data-icon="download"></i><span data-i18n="exportProducts">Export CSV</span></button>
+            <a class="btn btn-ghost" href="products-sample.csv" download>Sample CSV</a>
+          </div>
+        </header>
+        <div class="split-layout">
+          <form id="product-form" class="card form-card" autocomplete="off">
+            <h2 id="product-form-title">Add product</h2>
+            <input type="hidden" name="id" id="product-id">
+            <label class="field"><span class="field-label">Name</span><input name="name" required maxlength="120"></label>
+            <div class="field-row">
+              <label class="field"><span class="field-label">SKU / barcode</span><input name="code" maxlength="80"></label>
+              <label class="field"><span class="field-label">Category</span><input name="category" list="category-options" maxlength="80"></label>
+            </div>
+            <datalist id="category-options"></datalist>
+            <div class="field-row">
+              <label class="field"><span class="field-label">Price</span><input name="price" type="number" min="0" step="0.01" required inputmode="decimal"></label>
+              <label class="field" id="product-stock-field"><span class="field-label">Stock</span><input id="product-stock" name="stock" type="number" min="0" step="1" value="0" required inputmode="numeric"></label>
+            </div>
+            <!-- @if web -->
+            <fieldset id="product-location-fields" class="location-fields">
+              <legend>Availability and stock by location</legend>
+              <div id="product-location-options"></div>
+            </fieldset>
+            <!-- @endif -->
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="product-submit" data-i18n="productAdd">Save product</button>
+              <button type="button" class="btn btn-ghost" id="product-cancel" hidden>Cancel</button>
+            </div>
+          </form>
+          <div class="card table-card">
+            <div class="table-toolbar">
+              <label class="search-field"><i data-icon="search"></i><input id="products-filter" type="search" placeholder="Filter products" aria-label="Filter products"></label>
+              <span id="products-count" class="muted"></span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Name</th><th>SKU</th><th>Category</th><th class="num">Price</th><th class="num">Stock</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody id="products-list"></tbody>
+              </table>
+            </div>
+            <div id="products-empty" class="empty-state" hidden><strong>No products</strong><span>Add your first product or import a CSV file.</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Customers -->
+      <section id="page-customers" class="page" hidden>
+        <header class="page-header">
+          <div>
+            <h1 data-i18n="customersTitle">Customers</h1>
+            <p class="page-subtitle">People you sell to, for receipts and repeat business.</p>
+          </div>
+          <div class="page-actions">
+            <button id="import-customers-csv" class="btn btn-secondary manager-only" type="button"><i data-icon="upload"></i><span>Import CSV</span></button>
+            <button id="export-customers-csv" class="btn btn-secondary" type="button"><i data-icon="download"></i><span data-i18n="exportCustomers">Export CSV</span></button>
+            <a class="btn btn-ghost manager-only" href="customers-sample.csv" download>Sample CSV</a>
+          </div>
+        </header>
+        <div class="split-layout">
+          <form id="customer-form" class="card form-card" autocomplete="off">
+            <h2 id="customer-form-title">Add customer</h2>
+            <input type="hidden" name="id" id="customer-id">
+            <label class="field"><span class="field-label">Name</span><input name="name" required maxlength="120"></label>
+            <label class="field"><span class="field-label">Phone</span><input name="phone" type="tel" maxlength="40"></label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="customer-submit" data-i18n="customerAdd">Save customer</button>
+              <button type="button" class="btn btn-ghost" id="customer-cancel" hidden>Cancel</button>
+            </div>
+          </form>
+          <div class="card table-card">
+            <div class="table-toolbar">
+              <label class="search-field"><i data-icon="search"></i><input id="customers-filter" type="search" placeholder="Filter customers" aria-label="Filter customers"></label>
+              <span id="customers-count" class="muted"></span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Name</th><th>Phone</th><th>Added</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody id="customers-list"></tbody>
+              </table>
+            </div>
+            <div id="customers-empty" class="empty-state" hidden><strong>No customers</strong><span>Customers you add at checkout appear here too.</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Users / Team -->
+      <section id="page-users" class="page" hidden>
+        <header class="page-header">
+          <div>
+            <h1 data-i18n="usersTitle"><!-- @if web -->Team &amp; roles<!-- @endif --><!-- @if desktop -->Users &amp; roles<!-- @endif --></h1>
+            <p class="page-subtitle" id="team-description"><!-- @if web -->Create an invitation link for each team member and share it yourself. OpenPOS does not send email.<!-- @endif --><!-- @if desktop -->Local accounts for everyone who uses this computer. Admins manage users, settings and backups.<!-- @endif --></p>
+          </div>
+        </header>
+        <div class="split-layout">
+          <form id="user-form" class="card form-card" autocomplete="off">
+            <!-- @if web -->
+            <h2>Invite a team member</h2>
+            <label class="field"><span class="field-label">Email address</span><input name="email" type="email" required autocomplete="off"></label>
+            <!-- @endif -->
+            <!-- @if desktop -->
+            <h2>Add a user</h2>
+            <label class="field"><span class="field-label">Username</span><input name="username" required maxlength="60" autocomplete="off"></label>
+            <label class="field"><span class="field-label">Password</span><input name="password" type="password" required minlength="8" autocomplete="new-password"><small class="field-hint">At least 8 characters.</small></label>
+            <!-- @endif -->
+            <label class="field"><span class="field-label">Role</span>
+              <select name="role">
+                <option value="cashier">Cashier — checkout and customers</option>
+                <option value="manager">Manager — products, reports and settings</option>
+                <option value="admin">Admin — full access</option>
+              </select>
+            </label>
+            <div class="form-actions"><button type="submit" class="btn btn-primary"><!-- @if web -->Create invite link<!-- @endif --><!-- @if desktop -->Create user<!-- @endif --></button></div>
+            <div id="invite-result" class="invite-result" hidden></div>
+          </form>
+          <div class="card table-card">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th><!-- @if web -->Email<!-- @endif --><!-- @if desktop -->Username<!-- @endif --></th><th>Role</th><th>Added</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody id="users-list"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Reports -->
+      <section id="page-reports" class="page" hidden>
+        <header class="page-header">
+          <div>
+            <h1 data-i18n="reportsTitle">Sales &amp; reports</h1>
+            <p class="page-subtitle">Sales totals for any date range.</p>
+          </div>
+          <div class="page-actions">
+            <button id="export-report-csv" class="btn btn-secondary" type="button"><i data-icon="download"></i><span data-i18n="exportCsv">Export CSV</span></button>
+            <button id="export-report-pdf" class="btn btn-secondary" type="button"><i data-icon="printer"></i><span data-i18n="exportPdf">Print / PDF</span></button>
+          </div>
+        </header>
+        <div class="card report-filters">
+          <div class="segmented" role="group" aria-label="Date range presets">
+            <button type="button" data-range="today">Today</button>
+            <button type="button" data-range="7">7 days</button>
+            <button type="button" data-range="30">30 days</button>
+            <button type="button" data-range="all">All time</button>
+          </div>
+          <label class="field field-compact"><span class="field-label">From</span><input type="date" id="report-from"></label>
+          <label class="field field-compact"><span class="field-label">To</span><input type="date" id="report-to"></label>
+          <button id="generate-report" class="btn btn-primary" type="button" data-i18n="generateReport">Update report</button>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi"><span>Revenue</span><strong id="kpi-revenue">—</strong></div>
+          <div class="kpi"><span>Sales</span><strong id="kpi-count">—</strong></div>
+          <div class="kpi"><span>Average sale</span><strong id="kpi-average">—</strong></div>
+          <div class="kpi"><span>Items sold</span><strong id="kpi-items">—</strong></div>
+        </div>
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Invoice</th><th>Date</th><th>Items</th><th>Customer</th><th class="num">Total</th><th class="actions-col"><span class="sr-only">Actions</span></th></tr></thead>
+              <tbody id="report-rows"></tbody>
+            </table>
+          </div>
+          <div id="report-empty" class="empty-state" hidden><strong>No sales in this range</strong><span>Try a wider date range.</span></div>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section id="page-settings" class="page" hidden>
+        <header class="page-header">
+          <div>
+            <h1>Settings</h1>
+            <p class="page-subtitle" id="storage-mode-note"><!-- @if web -->Settings are saved to the selected store in your cloud workspace.<!-- @endif --><!-- @if desktop -->Everything is saved automatically on this computer.<!-- @endif --></p>
+          </div>
+        </header>
+        <div class="settings-grid">
+          <section class="card settings-card">
+            <h2>Appearance &amp; language</h2>
+            <label class="field"><span class="field-label" data-i18n="themeLabel">Theme</span>
+              <select id="theme-select">
+                <option value="light">Light</option><option value="dark">Dark</option><option value="solar">Solar</option>
+                <option value="forest">Forest</option><option value="cloud">Cloud</option><option value="hc">High contrast</option>
+              </select>
+            </label>
+            <label class="field"><span class="field-label" data-i18n="languageLabel">Language</span>
+              <select id="lang-select">
+                <option value="en">English</option><option value="bn">বাংলা (Bengali)</option><option value="es">Español</option>
+                <option value="fr">Français</option><option value="de">Deutsch</option><option value="zh-CN">简体中文</option>
+                <option value="zh-TW">繁體中文</option><option value="ar">العربية</option><option value="hi">हिन्दी</option>
+                <option value="ur">اردو</option><option value="pt">Português</option><option value="ru">Русский</option>
+                <option value="id">Bahasa Indonesia</option><option value="ms">Bahasa Melayu</option><option value="ja">日本語</option>
+                <option value="ko">한국어</option><option value="tr">Türkçe</option><option value="vi">Tiếng Việt</option>
+                <option value="it">Italiano</option><option value="pl">Polski</option><option value="nl">Nederlands</option>
+              </select>
+            </label>
+          </section>
+
+          <section class="card settings-card">
+            <h2>Currency &amp; tax</h2>
+            <label class="field"><span class="field-label" data-i18n="currencyLabel">Currency</span>
+              <select id="currency-select">
+                <option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option>
+                <option value="JPY">JPY (¥)</option><option value="CNY">CNY (¥)</option><option value="INR">INR (₹)</option>
+                <option value="BDT">BDT (৳)</option><option value="AUD">AUD (A$)</option><option value="CAD">CAD (C$)</option>
+                <option value="SGD">SGD (S$)</option><option value="HKD">HKD (HK$)</option><option value="KRW">KRW (₩)</option>
+                <option value="RUB">RUB (₽)</option><option value="BRL">BRL (R$)</option><option value="ZAR">ZAR (R)</option>
+                <option value="AED">AED (د.إ)</option><option value="SAR">SAR (﷼)</option><option value="MXN">MXN ($)</option>
+                <option value="TRY">TRY (₺)</option><option value="NOK">NOK (kr)</option><option value="SEK">SEK (kr)</option>
+                <option value="DKK">DKK (kr)</option><option value="PLN">PLN (zł)</option><option value="CHF">CHF (CHF)</option>
+                <option value="CUSTOM">Custom currency…</option>
+              </select>
+            </label>
+            <form id="custom-currency-form" class="inline-form" hidden>
+              <label class="field"><span class="field-label">Name or code</span><input id="custom-currency-code" required maxlength="30" autocomplete="off"></label>
+              <label class="field"><span class="field-label">Symbol</span><input id="custom-currency-symbol" required maxlength="20" autocomplete="off"></label>
+              <button type="submit" class="btn btn-secondary">Use currency</button>
+            </form>
+            <label class="field"><span class="field-label">Tax rate (VAT %)</span><input id="tax-rate" type="number" min="0" max="100" step="0.01" value="0" inputmode="decimal"></label>
+          </section>
+
+          <section class="card settings-card settings-card-wide">
+            <h2>Business &amp; receipt</h2>
+            <form id="business-form" class="business-form">
+              <div class="field-row">
+                <label class="field"><span class="field-label">Business name</span><input id="biz-name" data-i18n-placeholder="bizNamePlaceholder" maxlength="120"></label>
+                <label class="field"><span class="field-label">Email</span><input id="biz-email" type="email" data-i18n-placeholder="bizEmailPlaceholder" maxlength="160"></label>
+              </div>
+              <div class="field-row">
+                <label class="field"><span class="field-label">Phone</span><input id="biz-phone" data-i18n-placeholder="bizPhonePlaceholder" maxlength="40"></label>
+                <label class="field"><span class="field-label">Address</span><input id="biz-address" data-i18n-placeholder="bizAddressPlaceholder" maxlength="240"></label>
+              </div>
+              <div class="field-row">
+                <label class="field"><span class="field-label">Invoice prefix</span><input id="invoice-prefix" maxlength="12" autocomplete="off" spellcheck="false" placeholder="INV-">
+                  <small class="field-hint">Invoices are numbered in order, e.g. INV-000042.<!-- @if web --> Each store has its own prefix and numbering.<!-- @endif --> Letters, numbers and - _ / . # only.</small></label>
+              </div>
+              <div class="logo-row">
+                <div class="logo-preview" id="biz-logo-preview"><span>No logo</span></div>
+                <div class="logo-actions">
+                  <button type="button" id="biz-logo-choose" class="btn btn-secondary btn-sm"><i data-icon="upload"></i><span>Choose logo</span></button>
+                  <button type="button" id="biz-logo-remove" class="btn btn-ghost btn-sm" hidden>Remove</button>
+                  <small class="field-hint">Shown at the top of printed receipts.</small>
+                </div>
+              </div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary">Save business details</button></div>
+            </form>
+          </section>
+
+          <!-- @if web -->
+          <section id="stores-panel" class="card settings-card settings-card-wide" hidden>
+            <h2>Store locations</h2>
+            <p class="muted">Each location keeps its own products, stock, customers, sales and settings. Team members switch locations from the top bar.</p>
+            <form id="store-form" class="inline-form">
+              <input type="hidden" name="id" id="store-id">
+              <label class="field"><span class="field-label">Store name</span><input name="name" required maxlength="120"></label>
+              <label class="field"><span class="field-label">Address (optional)</span><input name="address" maxlength="240"></label>
+              <button id="store-submit" type="submit" class="btn btn-secondary">Add store</button>
+              <button id="store-cancel" type="button" class="btn btn-ghost" hidden>Cancel</button>
+            </form>
+            <ul id="stores-list" class="simple-list"></ul>
+          </section>
+          <!-- @endif -->
+
+          <section class="card settings-card" id="backup-panel">
+            <h2>Backup &amp; restore</h2>
+            <p class="muted"><!-- @if web -->Download a copy of this store's data. Restoring replaces the selected store's products, customers, sales and settings.<!-- @endif --><!-- @if desktop -->Your data lives only on this computer. Export a backup regularly and before moving to another computer. Restoring replaces all data, including user accounts.<!-- @endif --></p>
+            <div class="button-row">
+              <button id="export-backup" class="btn btn-secondary" type="button"><i data-icon="download"></i><span data-i18n="exportBackup">Export backup</span></button>
+              <button id="import-backup" class="btn btn-secondary" type="button"><i data-icon="upload"></i><span data-i18n="importBackup">Restore backup</span></button>
+            </div>
+          </section>
+
+          <!-- @if desktop -->
+          <section class="card settings-card">
+            <h2>Your account</h2>
+            <p class="muted">Change the password for the account you are signed in with.</p>
+            <div class="button-row"><button id="change-password" class="btn btn-secondary" type="button"><i data-icon="key"></i><span>Change password</span></button></div>
+          </section>
+          <!-- @endif -->
+        </div>
+      </section>
+
+      <!-- Help -->
+      <section id="page-help" class="page" hidden>
+        <header class="page-header"><div><h1 data-i18n="helpTitle">Help &amp; guide</h1><p class="page-subtitle">Setting up, selling, and keeping your data safe.</p></div></header>
+        <div class="doc-grid">
+          <article class="card doc-card">
+            <!-- @if web -->
+            <h2>Get started</h2>
+            <ol>
+              <li>Create an account with your email address and a password of at least 12 characters. OpenPOS does not send or verify email. Save the recovery codes shown after sign-up — each one resets your password once.</li>
+              <li>Create your business and first store. Data is saved to your cloud workspace and is available wherever you sign in.</li>
+              <li>Invite teammates from <strong>Team</strong> by creating a link and sharing it yourself. Owners and admins add locations in <strong>Settings</strong>.</li>
+            </ol>
+            <!-- @endif -->
+            <!-- @if desktop -->
+            <h2>Get started</h2>
+            <ol>
+              <li>The first account you create is the administrator. Answer at least two security questions so you can reset a forgotten password.</li>
+              <li>Add other people from <strong>Users</strong>. Cashiers can sell and add customers; managers also manage products, reports and settings.</li>
+              <li>Your data stays on this computer. Use <strong>Settings → Export backup</strong> regularly and before reinstalling or moving computers.</li>
+            </ol>
+            <!-- @endif -->
+          </article>
+          <article class="card doc-card">
+            <h2>Selling</h2>
+            <ol>
+              <li>Add products with a name, price and optional SKU, category and stock. Import many at once from a CSV file (see the sample).</li>
+              <li>In <strong>Checkout</strong>, click a product tile or type in the search box and press <kbd>Enter</kbd>. USB barcode scanners work too: scan into the search box.</li>
+              <li>Choose a customer (<kbd>F4</kbd>), apply a discount, then press <kbd>F9</kbd> to complete the sale and print a receipt. Use the print dialog's “Save as PDF” for a PDF copy.</li>
+            </ol>
+          </article>
+          <article class="card doc-card">
+            <h2>Shortcuts</h2>
+            <dl class="shortcut-list">
+              <div><dt><kbd>F2</kbd></dt><dd>Search products</dd></div>
+              <div><dt><kbd>Enter</kbd></dt><dd>Add the matching product</dd></div>
+              <div><dt><kbd>F4</kbd></dt><dd>Choose customer</dd></div>
+              <div><dt><kbd>F9</kbd></dt><dd>Complete sale</dd></div>
+              <div><dt><kbd>Esc</kbd></dt><dd>Clear search / close dialog</dd></div>
+            </dl>
+          </article>
+          <article class="card doc-card">
+            <h2>Account recovery &amp; backups</h2>
+            <!-- @if web -->
+            <p>On the sign-in screen choose <strong>Use a recovery code</strong>, then enter your email, an unused code and a new password. If you lose every recovery code the password cannot be reset, so keep business backups too.</p>
+            <!-- @endif -->
+            <!-- @if desktop -->
+            <p>On the sign-in screen choose <strong>Forgot password?</strong> and answer the security questions saved for that account. An admin can also set a new password for any user from <strong>Users</strong>.</p>
+            <!-- @endif -->
+            <p>Encrypted backups need their password to restore; OpenPOS cannot recover it.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- About -->
+      <section id="page-about" class="page" hidden>
+        <header class="page-header"><div><h1 data-i18n="aboutTitle">About</h1></div></header>
+        <article class="card about-card">
+          <div class="about-brand">
+            <img src="icon.png" alt="">
+            <div>
+              <h2><!-- @if web -->OpenPOS<!-- @endif --><!-- @if desktop -->OpenPOS Desktop<!-- @endif --></h2>
+              <p class="muted">Point of sale for independent shops</p>
+            </div>
+          </div>
+          <!-- @if web -->
+          <p>The web edition keeps your business in a cloud workspace with team roles and multiple store locations. Email addresses are account identifiers only; OpenPOS does not send or verify email.</p>
+          <!-- @endif -->
+          <!-- @if desktop -->
+          <p>OpenPOS Desktop is a private, offline point of sale. It needs no online account and keeps every record on this computer.</p>
+          <!-- @endif -->
+          <div class="about-facts">
+            <div><span>Version</span><strong>{{VERSION}}</strong></div>
+            <div><span>Edition</span><strong><!-- @if web -->Web<!-- @endif --><!-- @if desktop -->Desktop (offline)<!-- @endif --></strong></div>
+            <div><span>License</span><strong>GNU GPL v3.0</strong></div>
+            <div><span>Source code</span><a href="https://github.com/tasmon/OpenPOS" target="_blank" rel="noopener noreferrer">GitHub</a></div>
+          </div>
+          <p class="muted">Created by Tasmon Islam. Help keep OpenPOS running — donations support hosting and maintenance. <a href="https://www.linkcore.xyz/make-a-donation" target="_blank" rel="noopener noreferrer">Make a donation</a>.</p>
+        </article>
+      </section>
