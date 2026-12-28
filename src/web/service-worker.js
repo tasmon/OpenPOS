@@ -13,6 +13,9 @@ const ASSETS = [
   'db.js',
   'auth.js',
   'app.js',
+  'owner.html',
+  'owner.css',
+  'owner.js',
   'manifest.json',
   'icon.png'
 ];

@@ -5,6 +5,7 @@
   let membership = null;
   let stores = [];
   let activeStore = null;
+  let premium = { active: false, paused: false, requestedAt: null, deletionRequestedAt: null };
   let initError = null;
   const storeKey = 'openpos.activeStore';
 
@@ -26,6 +27,7 @@
     membership = null;
     stores = [];
     activeStore = null;
+    premium = { active: false, paused: false, requestedAt: null, deletionRequestedAt: null };
     try { sessionStorage.removeItem(storeKey); } catch { /* Storage may be unavailable. */ }
   }
 
@@ -109,11 +111,18 @@
     business = result.workspace;
     membership = result.membership;
     stores = result.stores || [];
+    premium = {
+      active: Boolean(result.premium?.active),
+      paused: Boolean(result.premium?.paused),
+      requestedAt: result.premium?.requestedAt || null,
+      deletionRequestedAt: result.premium?.deletionRequestedAt || null
+    };
     const preferredId = (() => {
       try { return sessionStorage.getItem(storeKey); } catch { return null; }
     })();
-    activeStore = stores.find(store => store.id === preferredId)
-      || stores.find(store => store.id === result.activeStore?.id)
+    activeStore = stores.find(store => store.id === preferredId && !store.locked)
+      || stores.find(store => store.id === result.activeStore?.id && !store.locked)
+      || stores.find(store => !store.locked)
       || stores[0]
       || null;
     if (activeStore) {
@@ -159,6 +168,7 @@
   function setActiveStore(storeId) {
     const selected = stores.find(store => store.id === storeId);
     if (!selected) throw new Error('That store is not available in this workspace');
+    if (selected.locked) throw new Error('This store is locked while Premium is paused');
     activeStore = selected;
     try { sessionStorage.setItem(storeKey, selected.id); } catch { /* Selection remains active in memory. */ }
     return selected;
@@ -203,6 +213,26 @@
     await request(`workspace/team?userId=${encodeURIComponent(userId)}`, { method: 'DELETE' });
   }
 
+  async function requestPremium(message = '') {
+    requireContext();
+    await request('workspace/premium/request', {
+      method: 'POST',
+      body: { message: String(message || '').trim() },
+      storeScoped: false
+    });
+    return loadWorkspace();
+  }
+
+  async function requestDeletion(message = '') {
+    requireContext();
+    await request('workspace/deletion/request', {
+      method: 'POST',
+      body: { message: String(message || '').trim() },
+      storeScoped: false
+    });
+    return loadWorkspace();
+  }
+
   async function recordsRequest(collection, { method = 'GET', id, ids, record, storeId } = {}) {
     const query = ids?.length ? `?ids=${encodeURIComponent(ids.join(','))}` : '';
     const path = `records/${encodeURIComponent(collection)}${id === undefined ? '' : `/${encodeURIComponent(id)}`}${query}`;
@@ -235,9 +265,12 @@
     createInvite,
     updateMemberRole,
     removeMember,
+    requestPremium,
+    requestDeletion,
     recordsRequest,
     get business() { return business; },
     get membership() { return membership; },
+    get premium() { return { ...premium }; },
     get stores() { return stores.slice(); },
     get activeStore() { return activeStore; }
   };

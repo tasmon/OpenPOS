@@ -198,6 +198,9 @@ function applyRoleVisibility(){
   // Restoring a desktop backup replaces user accounts, so it is admin-only there.
   $('import-backup').hidden = IS_DESKTOP ? !isAdmin() : !isManager();
   if($('stores-panel')) $('stores-panel').hidden = !(IS_CLOUD && isAdmin());
+  if($('premium-card')) $('premium-card').hidden = !(IS_CLOUD && isAdmin());
+  if($('account-data-card')) $('account-data-card').hidden = !(IS_CLOUD && isManager());
+  renderPremiumUI();
 }
 
 function showPublic(sectionId){
@@ -246,6 +249,7 @@ async function enterApp(){
     }
     renderStoreSwitcher();
     renderStoresList();
+    renderPremiumUI();
   }
   updateUserChip();
   applyRoleVisibility();
@@ -482,7 +486,12 @@ function renderStoreSwitcher(){
   if(!IS_CLOUD) return;
   const select = $('active-store');
   const stores = Cloud.stores;
-  select.replaceChildren(...stores.map(store => el('option', { value: store.id, text: store.name, selected: store.id === Cloud.activeStore?.id })));
+  select.replaceChildren(...stores.map(store => el('option', {
+    value: store.id,
+    text: store.locked ? `${store.name} (locked)` : store.name,
+    selected: store.id === Cloud.activeStore?.id,
+    disabled: store.locked
+  })));
   $('store-switcher').hidden = stores.length === 0;
 }
 if(IS_CLOUD){
@@ -512,6 +521,7 @@ function renderStoresList(){
     return el('li', {},
       icon('store', 16),
       el('span', { className: 'grow' }, el('strong', { text: store.name }), store.address ? el('span', { className: 'cell-sub', text: store.address }) : null),
+      store.locked ? el('span', { className: 'badge badge-warning', text: 'Locked' }) : null,
       store.id === Cloud.activeStore?.id ? el('span', { className: 'badge badge-accent', text: 'Current' }) : null,
       UI.button('Edit', { variant: 'ghost', size: 'sm', onClick: () => editStore(store) }),
       remove);
@@ -565,6 +575,84 @@ if($('store-form')){
       renderProductLocationInputs();
       toast(id ? 'Store updated' : 'Store added');
     }catch(error){ toast(`Could not save store: ${UI.errorText(error)}`, { type: 'error' }); }
+  });
+}
+
+// Premium plan and account requests (web only)
+function renderPremiumUI(){
+  if(!IS_CLOUD || !$('premium-card')) return;
+  const premium = Cloud.premium;
+  const badge = $('premium-status-badge');
+  const text = $('premium-status-text');
+  const requestBtn = $('premium-request-btn');
+  const requestLabel = $('premium-request-label');
+  const limitNote = $('store-limit-note');
+  const storeForm = $('store-form');
+  if(premium.active){
+    badge.className = 'badge badge-success';
+    badge.textContent = 'Premium active';
+    text.textContent = 'Your business can use multiple store locations. Add a store below.';
+  }else if(premium.paused){
+    badge.className = 'badge badge-warning';
+    badge.textContent = 'Paused';
+    text.textContent = 'Premium is paused. Only your main store is available. Other locations keep their data and unlock when the developer enables Premium again.';
+  }else if(premium.requestedAt){
+    badge.className = 'badge badge-accent';
+    badge.textContent = 'Request sent';
+    text.textContent = 'Your Premium request was received. The developer will enable Premium for this business after checking the donation.';
+  }else{
+    badge.className = 'badge';
+    badge.textContent = 'Free plan';
+    text.textContent = 'The free plan includes one store location. Donate 3,500 BDT or more, then request Premium to add more.';
+  }
+  const pending = !premium.active && Boolean(premium.requestedAt);
+  requestBtn.hidden = premium.active || pending;
+  requestLabel.textContent = premium.paused ? 'Request Premium again' : 'I donated — request Premium';
+  if(limitNote){
+    limitNote.hidden = premium.active;
+    limitNote.textContent = premium.paused
+      ? 'Premium is paused, so no new stores can be added. Only your main store is available.'
+      : 'Multi-store locations need Premium. The free plan includes one store location.';
+  }
+  if(storeForm) storeForm.hidden = !premium.active;
+  const deletionBtn = $('deletion-request-btn');
+  const deletionStatus = $('deletion-status-text');
+  if(deletionBtn && deletionStatus){
+    if(premium.deletionRequestedAt){
+      deletionBtn.hidden = true;
+      deletionStatus.textContent = 'Your deletion request was sent. The developer will delete the account and its data.';
+    }else{
+      deletionBtn.hidden = false;
+      deletionStatus.textContent = 'The request appears in the developer\'s dashboard. OpenPOS does not send email.';
+    }
+  }
+}
+if(IS_CLOUD && $('premium-request-btn')){
+  $('premium-request-btn').addEventListener('click', async () => {
+    const values = await UI.openDialog({
+      title: 'Request Premium',
+      message: 'Tell the developer about your donation (date, amount or reference). Send the request, then the developer checks the donation and enables Premium for this business.',
+      fields: [{ name: 'message', label: 'Donation details (optional)', placeholder: 'e.g. 3,500 BDT on 28 Dec, reference 1234' }],
+      confirmLabel: 'Send request'
+    });
+    if(!values) return;
+    try{
+      await Cloud.requestPremium(values.message);
+      renderStoreSwitcher();
+      renderStoresList();
+      renderPremiumUI();
+      toast('Premium request sent');
+    }catch(error){ toast(UI.errorText(error), { type: 'error' }); }
+  });
+}
+if(IS_CLOUD && $('deletion-request-btn')){
+  $('deletion-request-btn').addEventListener('click', async () => {
+    if(!await UI.confirm('The developer will delete your account and all business data, including stores, products, sales and team members. This cannot be undone.', { title: 'Request account deletion?', confirmLabel: 'Request deletion', danger: true })) return;
+    try{
+      await Cloud.requestDeletion();
+      renderPremiumUI();
+      toast('Deletion request sent');
+    }catch(error){ toast(UI.errorText(error), { type: 'error' }); }
   });
 }
 

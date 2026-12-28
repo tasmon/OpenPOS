@@ -308,9 +308,30 @@
           </section>
 
           <!-- @if web -->
+          <section id="premium-card" class="card settings-card settings-card-wide premium-card" hidden>
+            <div class="premium-head">
+              <div>
+                <h2>Premium — multiple store locations</h2>
+                <p id="premium-status-text" class="muted"></p>
+              </div>
+              <span id="premium-status-badge" class="badge"></span>
+            </div>
+            <ul class="premium-benefits">
+              <li>Free plan: one store location on the cloud.</li>
+              <li>Premium: add more store locations, each with its own products, stock, customers, sales and settings.</li>
+              <li>Premium is enabled for your business after you donate 3,500 BDT or more and request it here.</li>
+            </ul>
+            <div class="button-row">
+              <a class="btn btn-primary" href="https://www.linkcore.xyz/make-a-donation" target="_blank" rel="noopener noreferrer"><i data-icon="about"></i><span>Make a donation</span></a>
+              <button id="premium-request-btn" class="btn btn-secondary" type="button"><i data-icon="check"></i><span id="premium-request-label">I donated — request Premium</span></button>
+            </div>
+            <p class="field-hint">Your request appears in the developer's dashboard. OpenPOS does not send email; the developer enables Premium for this business after checking the donation.</p>
+          </section>
+
           <section id="stores-panel" class="card settings-card settings-card-wide" hidden>
             <h2>Store locations</h2>
             <p class="muted">Each location keeps its own products, stock, customers, sales and settings. Team members switch locations from the top bar.</p>
+            <p id="store-limit-note" class="banner banner-warning" hidden>Multi-store locations need Premium. Your business has one store on the free plan, or Premium is paused. Request Premium above to add more stores.</p>
             <form id="store-form" class="inline-form">
               <input type="hidden" name="id" id="store-id">
               <label class="field"><span class="field-label">Store name</span><input name="name" required maxlength="120"></label>
@@ -319,6 +340,16 @@
               <button id="store-cancel" type="button" class="btn btn-ghost" hidden>Cancel</button>
             </form>
             <ul id="stores-list" class="simple-list"></ul>
+          </section>
+
+          <section id="account-data-card" class="card settings-card" hidden>
+            <h2>Account &amp; data</h2>
+            <p class="muted">Ask the developer to delete your account and all business data. This cannot be undone, so export a backup first if you need a copy.</p>
+            <div class="button-row">
+              <button id="deletion-request-btn" class="btn btn-danger-ghost" type="button"><i data-icon="trash"></i><span>Request account deletion</span></button>
+              <a id="deletion-email-link" class="btn btn-ghost" href="mailto:tasmon@outlook.com?subject=OpenPOS%20account%20deletion%20request"><i data-icon="about"></i><span>Email the developer</span></a>
+            </div>
+            <p id="deletion-status-text" class="field-hint"></p>
           </section>
           <!-- @endif -->
 
@@ -352,6 +383,7 @@
               <li>Create an account with your email address and a password of at least 12 characters. OpenPOS does not send or verify email. Save the recovery codes shown after sign-up — each one resets your password once.</li>
               <li>Create your business and first store. Data is saved to your cloud workspace and is available wherever you sign in.</li>
               <li>Invite teammates from <strong>Team</strong> by creating a link and sharing it yourself. Owners and admins add locations in <strong>Settings</strong>.</li>
+              <li>The free plan includes one store location. To add more locations, donate 3,500 BDT or more at <a href="https://www.linkcore.xyz/make-a-donation" target="_blank" rel="noopener noreferrer">linkcore.xyz/make-a-donation</a>, then choose <strong>I donated — request Premium</strong> in <strong>Settings</strong>. The developer enables Premium for your business.</li>
             </ol>
             <!-- @endif -->
             <!-- @if desktop -->
