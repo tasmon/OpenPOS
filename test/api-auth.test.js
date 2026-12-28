@@ -68,8 +68,8 @@ async function runQuery(text, values) {
     const all = [...businesses.values()];
     return [{
       businesses: all.length,
-      premium_active: all.filter(b => b.premium_enabled_at && !b.premium_paused_at).length,
-      premium_paused: all.filter(b => b.premium_enabled_at && b.premium_paused_at).length,
+      premium_active: all.filter(b => b.premium_enabled_at && !b.premium_paused_at && (new Date(b.premium_enabled_at).getTime() + 365*24*60*60*1000) > Date.now()).length,
+      premium_paused: all.filter(b => b.premium_enabled_at && (b.premium_paused_at || (new Date(b.premium_enabled_at).getTime() + 365*24*60*60*1000) <= Date.now())).length,
       free_businesses: all.filter(b => !b.premium_enabled_at).length,
       accounts: accounts.size,
       stores: [...stores.values()].filter(s => s.is_active).length,
@@ -103,10 +103,10 @@ async function runQuery(text, values) {
       };
     });
   }
-  if (normalized.startsWith('update openpos_businesses set premium_enabled_at = coalesce')) {
+  if (normalized.startsWith('update openpos_businesses set premium_enabled_at = now()')) {
     const business = businesses.get(values[0]);
     if (!business) return [];
-    business.premium_enabled_at = business.premium_enabled_at || new Date();
+    business.premium_enabled_at = new Date();
     business.premium_paused_at = null;
     return [{ id: business.id, name: business.name }];
   }

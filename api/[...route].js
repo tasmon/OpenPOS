@@ -21,10 +21,25 @@ const handleOwner = require('../lib/server/owner');
 const COLLECTIONS = new Set(['products', 'customers', 'sales', 'settings']);
 const MANAGER_ROLES = new Set(['owner', 'admin', 'manager']);
 
+const PREMIUM_DAYS = 365;
+function premiumExpiresAt(membership) {
+  if (!membership || !membership.premium_enabled_at) return null;
+  return new Date(new Date(membership.premium_enabled_at).getTime() + PREMIUM_DAYS * 24 * 60 * 60 * 1000);
+}
 function premiumState(membership) {
-  const enabled = Boolean(membership.premium_enabled_at);
-  const paused = enabled && Boolean(membership.premium_paused_at);
-  return { active: enabled && !paused, paused };
+  const enabled = Boolean(membership && membership.premium_enabled_at);
+  const expires = premiumExpiresAt(membership);
+  const expired = enabled && (!expires || expires.getTime() <= Date.now());
+  const manuallyPaused = enabled && Boolean(membership.premium_paused_at);
+  const paused = manuallyPaused || expired;
+  const daysRemaining = expires ? Math.max(0, Math.ceil((expires.getTime() - Date.now()) / (24 * 60 * 60 * 1000))) : null;
+  return {
+    active: enabled && !paused,
+    paused,
+    expired,
+    expiresAt: expires ? expires.toISOString() : null,
+    daysRemaining
+  };
 }
 
 // When Premium is paused only the main (oldest) store stays usable. Extra
@@ -107,7 +122,8 @@ async function requireStore(sql, req, membership) {
     WHERE id = ${storeId} AND business_id = ${membership.business_id} AND is_active = true
   `;
   if (!store) fail(403, 'That store is not available in this business');
-  if (membership.premium_paused_at) {
+  const expiredPremium = premiumState(membership).expired;
+  if (membership.premium_paused_at || expiredPremium) {
     const [primary] = await sql`
       SELECT id FROM openpos_stores
       WHERE business_id = ${membership.business_id} AND is_active = true

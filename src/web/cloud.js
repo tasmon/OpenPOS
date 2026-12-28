@@ -5,7 +5,7 @@
   let membership = null;
   let stores = [];
   let activeStore = null;
-  let premium = { active: false, paused: false, requestedAt: null, deletionRequestedAt: null };
+  let premium = { active: false, paused: false, expired: false, expiresAt: null, daysRemaining: null, requestedAt: null, deletionRequestedAt: null };
   let initError = null;
   const storeKey = 'openpos.activeStore';
 
@@ -114,6 +114,9 @@
     premium = {
       active: Boolean(result.premium?.active),
       paused: Boolean(result.premium?.paused),
+      expired: Boolean(result.premium?.expired),
+      expiresAt: result.premium?.expiresAt || null,
+      daysRemaining: result.premium?.daysRemaining == null ? null : Number(result.premium.daysRemaining),
       requestedAt: result.premium?.requestedAt || null,
       deletionRequestedAt: result.premium?.deletionRequestedAt || null
     };

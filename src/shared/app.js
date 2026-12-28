@@ -591,11 +591,15 @@ function renderPremiumUI(){
   if(premium.active){
     badge.className = 'badge badge-success';
     badge.textContent = 'Premium active';
-    text.textContent = 'Your business can use multiple store locations. Add a store below.';
+    const days = premium.daysRemaining;
+    const until = premium.expiresAt ? new Date(premium.expiresAt).toLocaleDateString() : '';
+    text.textContent = 'Your business can use multiple store locations. Add a store below.' + (days != null ? ' Premium ends in ' + days + ' day' + (days === 1 ? '' : 's') + ' (on ' + until + ').' : '');
   }else if(premium.paused){
     badge.className = 'badge badge-warning';
-    badge.textContent = 'Paused';
-    text.textContent = 'Premium is paused. Only your main store is available. Other locations keep their data and unlock when the developer enables Premium again.';
+    badge.textContent = premium.expired ? 'Expired' : 'Paused';
+    text.textContent = premium.expired
+      ? 'Your 365-day Premium period has ended. Only your main store is available. Other locations keep their data and unlock when the developer enables Premium again.'
+      : 'Premium is paused. Only your main store is available. Other locations keep their data and unlock when the developer enables Premium again.';
   }else if(premium.requestedAt){
     badge.className = 'badge badge-accent';
     badge.textContent = 'Request sent';

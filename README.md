@@ -36,6 +36,10 @@ Create an account using an email address as your login name—OpenPOS does not s
 - Theme and language settings, with built-in or custom currency codes and symbols
 - Portable JSON backups with optional encryption
 
+## Support
+
+For help with the web app or Premium requests, contact info@linkcore.xyz (primary) or linkcore.xyz@gmail.com. OpenPOS does not send email, so these addresses are for contact only.
+
 ## License
 
 OpenPOS is released under the GNU General Public License v3.0. See [LICENSE](LICENSE).
