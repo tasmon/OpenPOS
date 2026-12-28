@@ -4,6 +4,7 @@
   "buildCommand": "node scripts/build.mjs web",
   "outputDirectory": "build/web",
   "rewrites": [
+    { "source": "/dash", "destination": "/owner.html" },
     { "source": "/owner", "destination": "/owner.html" }
   ],
   "headers": [
