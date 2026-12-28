@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1f6feb">
+  <meta name="robots" content="noindex,nofollow">
+  <title>OpenPOS Owner — developer dashboard</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="owner.css">
+</head>
+<body class="owner-body">
+  <div id="owner-loading" class="owner-center">
+    <img src="icon.png" alt="" class="owner-logo">
+    <strong>OpenPOS Owner</strong>
+    <span class="muted">Checking access…</span>
+  </div>
+
+  <section id="owner-login" class="owner-center" hidden>
+    <div class="card owner-login-card">
+      <span class="eyebrow">Developer dashboard</span>
+      <h1>Owner sign in</h1>
+      <p class="muted">Sign in with the OpenPOS account whose email address is set as the owner email (<code>OPENPOS_OWNER_EMAIL</code>). GitHub sign-in is not used by OpenPOS.</p>
+      <form id="owner-login-form" class="stack-form">
+        <label class="field"><span class="field-label">Email address</span><input name="email" type="email" autocomplete="email" required></label>
+        <label class="field"><span class="field-label">Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="btn btn-primary btn-lg" id="owner-login-submit">Sign in</button>
+      </form>
+      <p id="owner-login-error" class="form-message" role="alert"></p>
+      <p class="fine-print"><a href="./">Back to OpenPOS</a></p>
+    </div>
+  </section>
+
+  <section id="owner-denied" class="owner-center" hidden>
+    <div class="card owner-login-card">
+      <span class="eyebrow">Developer dashboard</span>
+      <h1>Access only for the owner</h1>
+      <p class="muted">The account you are signed in with is not the OpenPOS owner account. Sign out, then sign in with the owner email address.</p>
+      <div class="button-row">
+        <button id="owner-denied-signout" class="btn btn-primary" type="button">Sign out</button>
+        <a class="btn btn-secondary" href="./">Go to OpenPOS</a>
+      </div>
+    </div>
+  </section>
+
+  <div id="owner-app" class="owner-shell" hidden>
+    <aside class="owner-side">
+      <a class="brand" href="./owner"><img src="icon.png" alt="" class="brand-logo"><span>Owner</span></a>
+      <nav id="owner-nav" class="owner-nav" aria-label="Developer dashboard">
+        <button type="button" data-view="overview">Overview</button>
+        <button type="button" data-view="businesses">Businesses</button>
+        <button type="button" data-view="requests">Requests <span id="nav-request-count" class="badge badge-accent" hidden></span></button>
+        <button type="button" data-view="activity">Activity</button>
+      </nav>
+      <div class="owner-side-foot">
+        <span id="owner-email" class="muted"></span>
+        <button id="owner-signout" class="btn btn-ghost btn-sm" type="button">Sign out</button>
+      </div>
+    </aside>
+
+    <main class="owner-main">
+      <header class="owner-top">
+        <div>
+          <h1 id="owner-title">Overview</h1>
+          <p id="owner-subtitle" class="page-subtitle"></p>
+        </div>
+        <button id="owner-refresh" class="btn btn-secondary" type="button">Refresh</button>
+      </header>
+      <p id="owner-error" class="banner banner-error" role="alert" hidden></p>
+
+      <section id="view-overview" class="owner-view">
+        <div id="owner-kpis" class="kpi-grid owner-kpis"></div>
+        <div class="owner-grid">
+          <div class="card">
+            <h2>New businesses — last 14 days</h2>
+            <div id="owner-growth" class="owner-bars" aria-label="New businesses per day"></div>
+          </div>
+          <div class="card">
+            <h2>Recent activity</h2>
+            <ul id="owner-activity-compact" class="owner-activity"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-businesses" class="owner-view" hidden>
+        <div class="card table-card">
+          <div class="table-toolbar">
+            <label class="search-field"><input id="business-search" type="search" placeholder="Search business or owner email" aria-label="Search businesses"></label>
+            <span id="businesses-count" class="muted"></span>
+          </div>
+          <div class="table-wrap owner-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Business</th><th>Owner email</th><th class="num">Stores</th><th class="num">Team</th><th>Plan</th><th>Created</th><th class="actions-col">Actions</th></tr></thead>
+              <tbody id="businesses-list"></tbody>
+            </table>
+          </div>
+          <div id="businesses-empty" class="empty-state" hidden><strong>No businesses</strong><span>No business matches this search.</span></div>
+        </div>
+      </section>
+
+      <section id="view-requests" class="owner-view" hidden>
+        <div class="owner-grid">
+          <div class="card">
+            <h2>Premium requests</h2>
+            <ul id="premium-requests-list" class="owner-request-list"></ul>
+            <div id="premium-requests-empty" class="empty-state" hidden><strong>No premium requests</strong><span>New requests appear here.</span></div>
+          </div>
+          <div class="card">
+            <h2>Account deletion requests</h2>
+            <ul id="deletion-requests-list" class="owner-request-list"></ul>
+            <div id="deletion-requests-empty" class="empty-state" hidden><strong>No deletion requests</strong><span>New requests appear here.</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-activity" class="owner-view" hidden>
+        <div class="card table-card">
+          <div class="table-wrap owner-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>When</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+              <tbody id="owner-audit-list"></tbody>
+            </table>
+          </div>
+          <div id="owner-audit-empty" class="empty-state" hidden><strong>No activity yet</strong><span>Your enable, pause and delete actions appear here.</span></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="delete-dialog" class="dialog">
+    <form id="delete-form" method="dialog" class="dialog-form">
+      <header class="dialog-header"><h2>Delete account</h2></header>
+      <div class="dialog-body">
+        <p id="delete-summary"></p>
+        <p class="muted" id="delete-hint"></p>
+        <label class="field"><span class="field-label" id="delete-confirm-label">Type to confirm</span><input id="delete-confirm-input" autocomplete="off" required></label>
+        <p id="delete-error" class="form-message" role="alert"></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="submit" id="delete-confirm-btn" class="btn btn-danger">Delete account</button>
+        <button type="button" id="delete-cancel-btn" class="btn btn-secondary">Cancel</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="owner.js"></script>
+</body>
+</html>
