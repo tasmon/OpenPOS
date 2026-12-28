@@ -21,8 +21,17 @@ GitHub pushes to `main` continue to deploy through the existing Vercel integrati
 3. Create an account with an email address and a password of at least 12 characters. **No email is sent, and OpenPOS does not verify that you own the address.**
 4. Save the eight recovery codes shown after registration. They are displayed only once. Anyone with one can reset that account's password.
 5. Create a business and first store, add a product, then refresh to confirm the data persists.
-6. Add a second store and switch locations. Each store has separate POS records.
+6. Free businesses have one store location. To use more stores, donate 3,500 BDT or more at `https://www.linkcore.xyz/make-a-donation`, choose **I donated — request Premium** in **Settings**, and have the owner enable Premium from the dashboard. Once enabled, add a second store and switch locations. Each store has separate POS records.
 7. To invite team members, create a link under **Team & roles** and send it to them yourself. The link expires after seven days; OpenPOS does not email it.
+
+## Developer dashboard (`/owner`)
+
+1. In Vercel, open the OpenPOS project, go to **Settings → Environment Variables**, and add `OPENPOS_OWNER_EMAIL` with the email address of the OpenPOS account you will use as the owner. Redeploy Production.
+2. Open `https://pos.linkcore.xyz/owner`. Sign in with that OpenPOS account's email and password. GitHub sign-in is not used; OpenPOS accounts are email and password only. Create the account in the normal OpenPOS sign-in screen first if it does not exist yet.
+3. Any other signed-in account gets a 404 on this page and on every `/api/owner/*` route. Without the variable, the dashboard is hidden for everyone.
+4. From the dashboard you can see usage stats, enable or pause Premium per business, see premium and account deletion requests, delete an account when its user requests it, and read the audit log. Deleting an owner account deletes the whole business and all its data; deleting a team member account removes only that login. You cannot delete the account you are signed in with.
+
+The desktop app is a separate offline edition: it needs no account, has no store limit, and has no connection to `/owner` or the cloud database.
 
 ## Recovering an account
 

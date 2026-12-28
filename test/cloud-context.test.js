@@ -53,6 +53,9 @@ function createCloudModule() {
       return response({ ok: true });
     }
     if (url === '/api/auth/recover') return response({ ok: true });
+    if (url === '/api/workspace/premium/request' || url === '/api/workspace/deletion/request') {
+      return response({ ok: true }, 201);
+    }
     if (url.startsWith('/api/workspace/team')) return response({ members: [] });
     return response({ error: 'Not found' }, 404);
   };
@@ -80,7 +83,12 @@ function createCloudModule() {
   return {
     cloud: context.window.OpenPOSCloud,
     calls,
-    setSignupError(error) { signupError = error; }
+    setSignupError(error) { signupError = error; },
+    setPaused(paused) {
+      workspace.premium = { active: !paused, paused, requestedAt: null, deletionRequestedAt: null };
+      workspace.stores[0].locked = false;
+      workspace.stores[1].locked = paused;
+    }
   };
 }
 
@@ -183,6 +191,26 @@ test('team role changes and removals use the stable team endpoint', async () => 
   assert.ok(calls.some(call =>
     call.url === '/api/workspace/team?userId=member-id' && call.options.method === 'DELETE'
   ));
+});
+
+test('Premium state locks extra stores and request methods call the workspace API', async () => {
+  const { cloud, calls, setPaused } = createCloudModule();
+  await cloud.initialize();
+  setPaused(true);
+  const loaded = await cloud.loadWorkspace();
+
+  assert.equal(cloud.premium.paused, true);
+  assert.equal(cloud.premium.active, false);
+  assert.equal(loaded.stores[1].locked, true);
+  assert.equal(cloud.activeStore.id, 'store-one');
+  assert.throws(() => cloud.setActiveStore('store-two'), /locked/);
+
+  await cloud.requestPremium('Donated 3,500 BDT');
+  await cloud.requestDeletion();
+  assert.ok(calls.some(call => call.url === '/api/workspace/premium/request'
+    && call.options.method === 'POST'
+    && JSON.parse(call.options.body).message === 'Donated 3,500 BDT'));
+  assert.ok(calls.some(call => call.url === '/api/workspace/deletion/request' && call.options.method === 'POST'));
 });
 
 test('settings can be fetched by key in a single cloud records request', async () => {
