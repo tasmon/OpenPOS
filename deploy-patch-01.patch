@@ -1,0 +1,182 @@
+diff --git a/api/[...route].js b/api/[...route].js
+index d572ada..02532fa 100644
+--- a/api/[...route].js
++++ b/api/[...route].js
+@@ -16,10 +16,38 @@ const {
+   verifyPassword
+ } = require('../lib/server/auth');
+ const { ensureSchema } = require('../lib/server/database');
++const handleOwner = require('../lib/server/owner');
+ 
+ const COLLECTIONS = new Set(['products', 'customers', 'sales', 'settings']);
+ const MANAGER_ROLES = new Set(['owner', 'admin', 'manager']);
+ 
++function premiumState(membership) {
++  const enabled = Boolean(membership.premium_enabled_at);
++  const paused = enabled && Boolean(membership.premium_paused_at);
++  return { active: enabled && !paused, paused };
++}
++
++// When Premium is paused only the main (oldest) store stays usable. Extra
++// locations are listed as locked but keep all their data.
++function withLocks(stores, premium) {
++  return stores.map((store, index) => ({
++    id: store.id,
++    name: store.name,
++    address: store.address,
++    is_active: store.is_active,
++    locked: premium.paused && index > 0
++  }));
++}
++
++async function latestOpenRequest(sql, businessId, kind) {
++  const [row] = await sql`
++    SELECT created_at FROM openpos_requests
++    WHERE business_id = ${businessId} AND kind = ${kind} AND status = 'open'
++    ORDER BY created_at DESC LIMIT 1
++  `;
++  return row?.created_at || null;
++}
++
+ function respond(res, status, payload) {
+   res.statusCode = status;
+   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+@@ -60,7 +88,8 @@ async function requireUser(sql, req) {
+ async function requireWorkspace(sql, req) {
+   const user = await requireUser(sql, req);
+   const [membership] = await sql`
+-    SELECT m.business_id, m.user_id, m.email, m.role, b.name AS business_name
++    SELECT m.business_id, m.user_id, m.email, m.role, b.name AS business_name,
++      b.premium_enabled_at, b.premium_paused_at
+     FROM openpos_members m
+     JOIN openpos_businesses b ON b.id = m.business_id
+     WHERE m.user_id = ${user.id}
+@@ -78,6 +107,16 @@ async function requireStore(sql, req, membership) {
+     WHERE id = ${storeId} AND business_id = ${membership.business_id} AND is_active = true
+   `;
+   if (!store) fail(403, 'That store is not available in this business');
++  if (membership.premium_paused_at) {
++    const [primary] = await sql`
++      SELECT id FROM openpos_stores
++      WHERE business_id = ${membership.business_id} AND is_active = true
++      ORDER BY created_at, id LIMIT 1
++    `;
++    if (!primary || primary.id !== store.id) {
++      fail(403, 'This location is locked while Premium is paused. Switch to your main store to continue.');
++    }
++  }
+   return store;
+ }
+ 
+@@ -202,25 +241,34 @@ async function handleWorkspace(sql, req, res, segments) {
+     requireMethod(req, 'GET');
+     const user = await requireUser(sql, req);
+     const [membership] = await sql`
+-      SELECT m.business_id, m.user_id, m.email, m.role, b.name AS business_name
++      SELECT m.business_id, m.user_id, m.email, m.role, b.name AS business_name,
++        b.premium_enabled_at, b.premium_paused_at
+       FROM openpos_members m
+       JOIN openpos_businesses b ON b.id = m.business_id
+       WHERE m.user_id = ${user.id}
+     `;
+     if (!membership) return respond(res, 200, { workspace: null, membership: null, stores: [], activeStore: null });
+-    const stores = await sql`
++    const premium = premiumState(membership);
++    const rawStores = await sql`
+       SELECT id, name, address, is_active
+       FROM openpos_stores
+       WHERE business_id = ${membership.business_id} AND is_active = true
+-      ORDER BY name
++      ORDER BY created_at, id
+     `;
++    const stores = withLocks(rawStores, premium);
+     const preferredId = req.headers['x-openpos-store'];
+-    const activeStore = stores.find(store => store.id === preferredId) || stores[0] || null;
++    const activeStore = stores.find(store => store.id === preferredId && !store.locked)
++      || stores.find(store => !store.locked) || stores[0] || null;
++    const [premiumRequestedAt, deletionRequestedAt] = await Promise.all([
++      latestOpenRequest(sql, membership.business_id, 'premium'),
++      latestOpenRequest(sql, membership.business_id, 'deletion')
++    ]);
+     return respond(res, 200, {
+       workspace: { id: membership.business_id, name: membership.business_name },
+       membership: { user_id: user.id, email: membership.email, role: membership.role },
+       stores,
+-      activeStore
++      activeStore,
++      premium: { ...premium, requestedAt: premiumRequestedAt, deletionRequestedAt }
+     });
+   }
+ 
+@@ -228,10 +276,12 @@ async function handleWorkspace(sql, req, res, segments) {
+ 
+   if (resource === 'stores') {
+     if (req.method === 'GET') {
+-      return respond(res, 200, { stores: await sql`
++      const premium = premiumState(membership);
++      const stores = await sql`
+         SELECT id, name, address, is_active FROM openpos_stores
+-        WHERE business_id = ${membership.business_id} AND is_active = true ORDER BY name
+-      ` });
++        WHERE business_id = ${membership.business_id} AND is_active = true ORDER BY created_at, id
++      `;
++      return respond(res, 200, { stores: withLocks(stores, premium) });
+     }
+     if (!['owner', 'admin'].includes(membership.role)) fail(403, 'Only owners and admins can manage stores');
+     if (req.method === 'PATCH') {
+@@ -270,6 +320,17 @@ async function handleWorkspace(sql, req, res, segments) {
+     }
+     requireMethod(req, 'POST');
+     if (memberId) fail(404, 'Store endpoint not found');
++    // Free and paused businesses are limited to one store location. The limit
++    // is checked here on the server; hiding the form is not the boundary.
++    if (!premiumState(membership).active) {
++      const [active] = await sql`
++        SELECT count(*)::int AS active_count FROM openpos_stores
++        WHERE business_id = ${membership.business_id} AND is_active = true
++      `;
++      if (Number(active?.active_count || 0) >= 1) {
++        fail(403, 'Multi-store locations need Premium. Donate 3,500 BDT or more, then request Premium in Settings.');
++      }
++    }
+     const body = await bodyOf(req);
+     const name = typeof body.name === 'string' ? body.name.trim() : '';
+     const address = typeof body.address === 'string' ? body.address.trim() : '';
+@@ -322,6 +383,29 @@ async function handleWorkspace(sql, req, res, segments) {
+     return respond(res, 200, { ok: true });
+   }
+ 
++  if (resource === 'premium' && memberId === 'request') {
++    requireMethod(req, 'POST');
++    if (!['owner', 'admin'].includes(membership.role)) fail(403, 'Only owners and admins can request Premium');
++    if (premiumState(membership).active) fail(409, 'Premium is already active for this business');
++    const body = await bodyOf(req);
++    const message = typeof body.message === 'string' ? body.message.trim().slice(0, 500) : '';
++    const id = randomUUID();
++    await sql`INSERT INTO openpos_requests (id, business_id, business_name, email, kind, message)
++      VALUES (${id}, ${membership.business_id}, ${membership.business_name}, ${membership.email}, 'premium', ${message})`;
++    return respond(res, 201, { ok: true, id });
++  }
++
++  if (resource === 'deletion' && memberId === 'request') {
++    requireMethod(req, 'POST');
++    if (!MANAGER_ROLES.has(membership.role)) fail(403, 'Only owners, admins and managers can request account deletion');
++    const body = await bodyOf(req);
++    const message = typeof body.message === 'string' ? body.message.trim().slice(0, 500) : '';
++    const id = randomUUID();
++    await sql`INSERT INTO openpos_requests (id, business_id, business_name, email, kind, message)
++      VALUES (${id}, ${membership.business_id}, ${membership.business_name}, ${membership.email}, 'deletion', ${message})`;
++    return respond(res, 201, { ok: true, id });
++  }
++
+   if (resource === 'invites') {
+     if (!['owner', 'admin'].includes(membership.role)) fail(403, 'Only owners and admins can invite team members');
+     requireMethod(req, 'POST');
+@@ -580,6 +664,7 @@ module.exports = async function handler(req, res) {
+     const [root, ...rest] = segments;
+ 
+     if (root === 'auth') return await handleAuth(sql, req, res, rest);
++    if (root === 'owner') return await handleOwner({ sql, req, res, segments: rest, respond, fail, bodyOf, requireUser });
+     if (root === 'workspace' && rest[0] === 'business') return await handleCreateBusiness(sql, req, res);
+     if (root === 'invites' && rest[0] === 'accept') return await handleAcceptInvite(sql, req, res);
+     if (root === 'workspace') return await handleWorkspace(sql, req, res, rest);
