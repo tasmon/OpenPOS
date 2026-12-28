@@ -16,7 +16,7 @@ const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const SHARED = ['base.css', 'theme-boot.js', 'i18n.js', 'ui.js', 'db.js', 'auth.js', 'app.js', 'products-sample.csv', 'customers-sample.csv'];
 const TARGETS = {
   web: {
-    files: ['index.html', 'web.css', 'cloud.js', 'service-worker.js', 'manifest.json'],
+    files: ['index.html', 'web.css', 'cloud.js', 'service-worker.js', 'manifest.json', 'owner.html', 'owner.css', 'owner.js'],
     assets: ['icon.png']
   },
   desktop: {

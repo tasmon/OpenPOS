@@ -3,6 +3,9 @@
   "installCommand": "npm ci --omit=dev",
   "buildCommand": "node scripts/build.mjs web",
   "outputDirectory": "build/web",
+  "rewrites": [
+    { "source": "/owner", "destination": "/owner.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
@@ -16,6 +19,10 @@
     {
       "source": "/service-worker.js",
       "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
+      "source": "/owner.html",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
     }
   ]
 }
