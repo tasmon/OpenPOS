@@ -10,6 +10,8 @@ const records = new Map();
 const statements = [];
 const rateCounts = new Map();
 const invoiceCounters = new Map();
+const requests = [];
+const audit = [];
 let signupCookie;
 
 async function runQuery(text, values) {
@@ -37,7 +39,142 @@ async function runQuery(text, values) {
   if (normalized.startsWith('select m.business_id, m.user_id, m.email, m.role, b.name as business_name')) {
     const member = memberships.get(values[0]);
     const business = member && businesses.get(member.business_id);
-    return member ? [{ ...member, business_name: business.name }] : [];
+    return member ? [{
+      ...member,
+      business_name: business.name,
+      premium_enabled_at: business.premium_enabled_at || null,
+      premium_paused_at: business.premium_paused_at || null
+    }] : [];
+  }
+  if (normalized.startsWith('select created_at from openpos_requests where business_id')) {
+    const [businessId, kind] = values;
+    const request = requests
+      .filter(item => item.business_id === businessId && item.kind === kind && item.status === 'open')
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
+    return request ? [{ created_at: request.created_at }] : [];
+  }
+  if (normalized.startsWith('select id from openpos_stores where business_id')) {
+    const store = [...stores.values()].find(item => item.business_id === values[0] && item.is_active);
+    return store ? [{ id: store.id }] : [];
+  }
+  if (normalized.startsWith('insert into openpos_requests')) {
+    const [id, business_id, business_name, email, message] = values;
+    const kind = normalized.includes("'premium'") ? 'premium' : 'deletion';
+    requests.push({ id, business_id, business_name, email, kind, message, status: 'open',
+      created_at: new Date().toISOString(), resolved_at: null });
+    return [];
+  }
+  if (normalized.includes('as premium_active')) {
+    const all = [...businesses.values()];
+    return [{
+      businesses: all.length,
+      premium_active: all.filter(b => b.premium_enabled_at && !b.premium_paused_at).length,
+      premium_paused: all.filter(b => b.premium_enabled_at && b.premium_paused_at).length,
+      free_businesses: all.filter(b => !b.premium_enabled_at).length,
+      accounts: accounts.size,
+      stores: [...stores.values()].filter(s => s.is_active).length,
+      new_businesses: all.length,
+      open_premium_requests: requests.filter(r => r.status === 'open' && r.kind === 'premium').length,
+      open_deletion_requests: requests.filter(r => r.status === 'open' && r.kind === 'deletion').length,
+      sales_30d: 0,
+      revenue_30d: 0
+    }];
+  }
+  if (normalized.startsWith('select to_char(created_at')) return [];
+  if (normalized.startsWith('select id, actor_email, action, target, detail, created_at from openpos_audit_log')) {
+    return audit.slice().reverse().slice(0, 100);
+  }
+  if (normalized.startsWith('insert into openpos_audit_log')) {
+    const [id, actor_email, action, target, detail] = values;
+    audit.push({ id, actor_email, action, target, detail: JSON.parse(detail), created_at: new Date().toISOString() });
+    return [];
+  }
+  if (normalized.startsWith('select b.id, b.name, b.created_at')) {
+    return [...businesses.values()].map(b => {
+      const members = [...memberships.values()].filter(m => m.business_id === b.id);
+      return {
+        id: b.id, name: b.name, created_at: b.created_at,
+        premium_enabled_at: b.premium_enabled_at || null,
+        premium_paused_at: b.premium_paused_at || null,
+        owner_id: b.created_by, owner_email: accounts.get(b.created_by)?.email || '',
+        member_count: members.length,
+        store_count: [...stores.values()].filter(s => s.business_id === b.id && s.is_active).length,
+        owner_count: members.filter(m => m.role === 'owner').length
+      };
+    });
+  }
+  if (normalized.startsWith('update openpos_businesses set premium_enabled_at = coalesce')) {
+    const business = businesses.get(values[0]);
+    if (!business) return [];
+    business.premium_enabled_at = business.premium_enabled_at || new Date();
+    business.premium_paused_at = null;
+    return [{ id: business.id, name: business.name }];
+  }
+  if (normalized.startsWith('update openpos_businesses set premium_paused_at = now()')) {
+    const business = businesses.get(values[0]);
+    if (!business || !business.premium_enabled_at) return [];
+    business.premium_paused_at = new Date();
+    return [{ id: business.id, name: business.name }];
+  }
+  if (normalized.startsWith('select id from openpos_businesses where id')) {
+    const business = businesses.get(values[0]);
+    return business ? [{ id: business.id }] : [];
+  }
+  if (normalized.startsWith('update openpos_requests set status = \'done\', resolved_at = now() where business_id')) {
+    requests.filter(r => r.business_id === values[0] && r.kind === 'premium' && r.status === 'open')
+      .forEach(r => { r.status = 'done'; r.resolved_at = new Date().toISOString(); });
+    return [];
+  }
+  if (normalized.startsWith('update openpos_requests set status = ?')) {
+    const [status, id] = values;
+    const request = requests.find(r => r.id === id);
+    if (!request) return [];
+    request.status = status;
+    request.resolved_at = new Date().toISOString();
+    return [{ id: request.id, kind: request.kind, business_name: request.business_name, email: request.email }];
+  }
+  if (normalized.startsWith('select r.id, r.business_id')) {
+    return requests.map(r => {
+      const account = [...accounts.values()].find(a => a.email === r.email);
+      const owned = account ? [...businesses.values()].find(b => b.created_by === account.id) : null;
+      return {
+        id: r.id, business_id: r.business_id, business_name: r.business_name, email: r.email,
+        kind: r.kind, message: r.message, status: r.status,
+        created_at: r.created_at, resolved_at: r.resolved_at,
+        account_id: account?.id || null, owned_business_name: owned?.name || null
+      };
+    });
+  }
+  if (normalized.startsWith('select a.id, a.email, b.id as business_id')) {
+    const account = accounts.get(values[0]);
+    if (!account) return [];
+    const business = [...businesses.values()].find(b => b.created_by === account.id);
+    return [{ id: account.id, email: account.email, business_id: business?.id || null, business_name: business?.name || null }];
+  }
+  if (normalized.startsWith('select (select count(*)::int from openpos_stores')) {
+    const businessId = values[0];
+    return [{
+      stores: [...stores.values()].filter(s => s.business_id === businessId && s.is_active).length,
+      members: [...memberships.values()].filter(m => m.business_id === businessId).length,
+      records: 0
+    }];
+  }
+  if (normalized.startsWith('update openpos_requests set status = \'done\', resolved_at = now() where status = \'open\'')) {
+    const [email, businessId] = values;
+    requests.filter(r => r.status === 'open' && (r.email === email || (businessId && r.business_id === businessId)))
+      .forEach(r => { r.status = 'done'; r.resolved_at = new Date().toISOString(); });
+    return [];
+  }
+  if (normalized.startsWith('delete from openpos_accounts')) {
+    const account = accounts.get(values[0]);
+    if (!account) return [];
+    accounts.delete(account.id);
+    for (const [id, b] of [...businesses]) if (b.created_by === account.id) businesses.delete(id);
+    for (const [uid, m] of [...memberships]) {
+      if (uid === account.id || !businesses.has(m.business_id)) memberships.delete(uid);
+    }
+    for (const [key, s] of [...stores]) if (!businesses.has(s.business_id)) stores.delete(key);
+    return [{ id: account.id }];
   }
   if (normalized.startsWith('select user_id from openpos_members where user_id')) {
     return memberships.has(values[0]) ? [{ user_id: values[0] }] : [];
@@ -84,8 +221,9 @@ async function runQuery(text, values) {
     return [];
   }
   if (normalized.startsWith('insert into openpos_businesses')) {
-    const [id, name] = values;
-    businesses.set(id, { id, name });
+    const [id, name, createdBy] = values;
+    businesses.set(id, { id, name, created_by: createdBy, created_at: new Date().toISOString(),
+      premium_enabled_at: null, premium_paused_at: null });
     return [];
   }
   if (normalized.startsWith('insert into openpos_members')) {
@@ -287,6 +425,7 @@ test('owners can edit stores and cannot delete the final active store', async ()
   const blockedDelete = await invoke(`workspace/stores/${store.id}`, 'DELETE', {}, 'https://pos.test', signupCookie);
   assert.equal(blockedDelete.statusCode, 409);
 
+  businesses.get(memberships.get(account.id).business_id).premium_enabled_at = new Date();
   const secondStore = await invoke('workspace/stores', 'POST', {
     name: 'Uptown',
     address: ''
@@ -374,6 +513,164 @@ test('sales get sequential invoice numbers per store from the server', async () 
   assert.equal(c.body.invoicePrefix, 'BDprefixthat');
   const saved = records.get([first.business_id, first.id, 'sales', 'inv-b'].join(':'));
   assert.equal(saved.invoiceNumber, start + 1);
+});
+
+test('free plan allows one store; Premium enables more stores', async () => {
+  const signup = await invoke('auth/signup', 'POST', {
+    email: 'free@example.com',
+    password: 'another long password 123'
+  });
+  const cookie = signup.headers['Set-Cookie'].split(';')[0];
+  const created = await invoke('workspace/business', 'POST', {
+    businessName: 'Single Shop',
+    storeName: 'Main'
+  }, 'https://pos.test', cookie);
+  assert.equal(created.statusCode, 201);
+
+  const blocked = await invoke('workspace/stores', 'POST', { name: 'Second', address: '' }, 'https://pos.test', cookie);
+  assert.equal(blocked.statusCode, 403);
+  assert.match(blocked.body.error, /Premium/);
+
+  businesses.get(created.body.businessId).premium_enabled_at = new Date();
+  const allowed = await invoke('workspace/stores', 'POST', { name: 'Second', address: '' }, 'https://pos.test', cookie);
+  assert.equal(allowed.statusCode, 201);
+});
+
+test('paused Premium locks extra stores on the server and in the workspace', async () => {
+  const login = await invoke('auth/login', 'POST', {
+    email: 'free@example.com',
+    password: 'another long password 123'
+  });
+  const cookie = login.headers['Set-Cookie'].split(';')[0];
+  const account = [...accounts.values()].find(a => a.email === 'free@example.com');
+  const business = businesses.get(memberships.get(account.id).business_id);
+  business.premium_paused_at = new Date();
+
+  const workspace = await invoke('workspace', 'GET', undefined, 'https://pos.test', cookie);
+  assert.equal(workspace.statusCode, 200);
+  assert.equal(workspace.body.premium.paused, true);
+  assert.equal(workspace.body.premium.active, false);
+  const [primary, extra] = workspace.body.stores;
+  assert.equal(primary.locked, false);
+  assert.equal(extra.locked, true);
+  assert.equal(workspace.body.activeStore.id, primary.id);
+
+  const lockedWrite = await invoke('records/products', 'POST', {
+    record: { id: 'tea', name: 'Tea', price: 10 }
+  }, 'https://pos.test', cookie, extra.id);
+  assert.equal(lockedWrite.statusCode, 403);
+
+  const primaryWrite = await invoke('records/products', 'POST', {
+    record: { id: 'tea', name: 'Tea', price: 10 }
+  }, 'https://pos.test', cookie, primary.id);
+  assert.equal(primaryWrite.statusCode, 201);
+
+  const third = await invoke('workspace/stores', 'POST', { name: 'Third', address: '' }, 'https://pos.test', cookie);
+  assert.equal(third.statusCode, 403);
+  business.premium_paused_at = null;
+});
+
+test('workspace users can request Premium and account deletion', async () => {
+  const login = await invoke('auth/login', 'POST', {
+    email: 'free@example.com',
+    password: 'another long password 123'
+  });
+  const cookie = login.headers['Set-Cookie'].split(';')[0];
+  const account = [...accounts.values()].find(a => a.email === 'free@example.com');
+  const business = businesses.get(memberships.get(account.id).business_id);
+  business.premium_enabled_at = null;
+
+  const premium = await invoke('workspace/premium/request', 'POST', {
+    message: 'Donated 3,500 BDT'
+  }, 'https://pos.test', cookie);
+  assert.equal(premium.statusCode, 201);
+  const deletion = await invoke('workspace/deletion/request', 'POST', {}, 'https://pos.test', cookie);
+  assert.equal(deletion.statusCode, 201);
+
+  const workspace = await invoke('workspace', 'GET', undefined, 'https://pos.test', cookie);
+  assert.ok(workspace.body.premium.requestedAt);
+  assert.ok(workspace.body.premium.deletionRequestedAt);
+});
+
+test('developer dashboard is limited to the owner email and controls Premium and accounts', async () => {
+  const ownerAccount = [...accounts.values()].find(a => a.email === 'shop.owner@example.com');
+  delete process.env.OPENPOS_OWNER_EMAIL;
+  const hidden = await invoke('owner/overview', 'GET', undefined, 'https://pos.test', signupCookie);
+  assert.equal(hidden.statusCode, 404);
+
+  process.env.OPENPOS_OWNER_EMAIL = ownerAccount.email;
+  try {
+    const anonymous = await invoke('owner/overview', 'GET', undefined, 'https://pos.test');
+    assert.equal(anonymous.statusCode, 401);
+
+    const freeLogin = await invoke('auth/login', 'POST', {
+      email: 'free@example.com',
+      password: 'another long password 123'
+    });
+    const freeCookie = freeLogin.headers['Set-Cookie'].split(';')[0];
+    const notOwner = await invoke('owner/overview', 'GET', undefined, 'https://pos.test', freeCookie);
+    assert.equal(notOwner.statusCode, 404);
+
+    const overview = await invoke('owner/overview', 'GET', undefined, 'https://pos.test', signupCookie);
+    assert.equal(overview.statusCode, 200);
+    assert.ok(overview.body.totals.businesses >= 2);
+    assert.equal(overview.body.totals.openPremiumRequests, 1);
+    assert.equal(overview.body.totals.openDeletionRequests, 1);
+
+    const list = await invoke('owner/businesses', 'GET', undefined, 'https://pos.test', signupCookie);
+    const singleShop = list.body.businesses.find(item => item.name === 'Single Shop');
+    assert.ok(singleShop);
+    assert.equal(singleShop.plan, 'free');
+
+    const enabled = await invoke(`owner/businesses/${singleShop.id}`, 'PATCH', {
+      premium: 'enable'
+    }, 'https://pos.test', signupCookie);
+    assert.equal(enabled.statusCode, 200);
+    assert.ok(businesses.get(singleShop.id).premium_enabled_at);
+    assert.equal(businesses.get(singleShop.id).premium_paused_at, null);
+
+    const requestsAfterEnable = await invoke('owner/requests', 'GET', undefined, 'https://pos.test', signupCookie);
+    assert.ok(requestsAfterEnable.body.requests.some(item => item.kind === 'premium' && item.status === 'done'));
+    assert.ok(requestsAfterEnable.body.requests.some(item => item.kind === 'deletion' && item.email === 'free@example.com' && item.accountId));
+
+    const paused = await invoke(`owner/businesses/${singleShop.id}`, 'PATCH', {
+      premium: 'pause'
+    }, 'https://pos.test', signupCookie);
+    assert.equal(paused.statusCode, 200);
+    assert.ok(businesses.get(singleShop.id).premium_paused_at instanceof Date);
+    const resumed = await invoke(`owner/businesses/${singleShop.id}`, 'PATCH', {
+      premium: 'enable'
+    }, 'https://pos.test', signupCookie);
+    assert.equal(resumed.statusCode, 200);
+    assert.equal(businesses.get(singleShop.id).premium_paused_at, null);
+
+    const selfDelete = await invoke(`owner/accounts/${ownerAccount.id}`, 'DELETE', {
+      confirm: 'Example Shop'
+    }, 'https://pos.test', signupCookie);
+    assert.equal(selfDelete.statusCode, 400);
+
+    const wrong = await invoke(`owner/accounts/${singleShop.ownerId}`, 'DELETE', {
+      confirm: 'nope'
+    }, 'https://pos.test', signupCookie);
+    assert.equal(wrong.statusCode, 400);
+
+    const deleted = await invoke(`owner/accounts/${singleShop.ownerId}`, 'DELETE', {
+      confirm: 'Single Shop'
+    }, 'https://pos.test', signupCookie);
+    assert.equal(deleted.statusCode, 200);
+    assert.equal([...accounts.values()].some(a => a.email === 'free@example.com'), false);
+    assert.equal(businesses.has(singleShop.id), false);
+    assert.equal(requests.some(r => r.status === 'open' && r.email === 'free@example.com'), false);
+
+    const auditLog = await invoke('owner/audit', 'GET', undefined, 'https://pos.test', signupCookie);
+    const actions = auditLog.body.entries.map(entry => entry.action);
+    assert.ok(actions.includes('premium.enabled'));
+    assert.ok(actions.includes('premium.paused'));
+    assert.ok(actions.includes('account.deleted'));
+    assert.ok(auditLog.body.entries.some(entry => entry.action === 'account.deleted' && entry.target === 'free@example.com'));
+  } finally {
+    delete process.env.OPENPOS_OWNER_EMAIL;
+  }
 });
 
 test('mutating API requests reject a cross-origin browser request', async () => {
