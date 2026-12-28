@@ -27,7 +27,7 @@
     membership = null;
     stores = [];
     activeStore = null;
-    premium = { active: false, paused: false, requestedAt: null, deletionRequestedAt: null };
+    premium = { active: false, paused: false, expired: false, expiresAt: null, daysRemaining: null, requestedAt: null, deletionRequestedAt: null };
     try { sessionStorage.removeItem(storeKey); } catch { /* Storage may be unavailable. */ }
   }
 
