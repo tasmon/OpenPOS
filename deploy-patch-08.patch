@@ -1,0 +1,268 @@
+diff --git a/api/[...route].js b/api/[...route].js
+index 02532fa..0ab3965 100644
+--- a/api/[...route].js
++++ b/api/[...route].js
+@@ -383,7 +383,7 @@ async function handleWorkspace(sql, req, res, segments) {
+     return respond(res, 200, { ok: true });
+   }
+ 
+-  if (resource === 'premium' && memberId === 'request') {
++  if (resource === 'premium-request' || (resource === 'premium' && memberId === 'request')) {
+     requireMethod(req, 'POST');
+     if (!['owner', 'admin'].includes(membership.role)) fail(403, 'Only owners and admins can request Premium');
+     if (premiumState(membership).active) fail(409, 'Premium is already active for this business');
+@@ -395,7 +395,7 @@ async function handleWorkspace(sql, req, res, segments) {
+     return respond(res, 201, { ok: true, id });
+   }
+ 
+-  if (resource === 'deletion' && memberId === 'request') {
++  if (resource === 'deletion-request' || (resource === 'deletion' && memberId === 'request')) {
+     requireMethod(req, 'POST');
+     if (!MANAGER_ROLES.has(membership.role)) fail(403, 'Only owners, admins and managers can request account deletion');
+     const body = await bodyOf(req);
+diff --git a/lib/server/owner.js b/lib/server/owner.js
+index 567148b..ff751ff 100644
+--- a/lib/server/owner.js
++++ b/lib/server/owner.js
+@@ -120,33 +120,34 @@ module.exports = async function handleOwner({ sql, req, res, segments, respond,
+       return respond(res, 200, { businesses });
+     }
+     requireMethod(req, 'PATCH');
+-    if (!id) fail(400, 'A business is required');
+     const body = await bodyOf(req);
++    const targetId = id || body.id;
++    if (!targetId) fail(400, 'A business is required');
+     if (!['enable', 'pause'].includes(body.premium)) fail(400, 'Choose enable or pause');
+     if (body.premium === 'enable') {
+       const [updated] = await sql`
+         UPDATE openpos_businesses
+         SET premium_enabled_at = COALESCE(premium_enabled_at, now()), premium_paused_at = NULL
+-        WHERE id = ${id}
++        WHERE id = ${targetId}
+         RETURNING id, name
+       `;
+       if (!updated) fail(404, 'Business not found');
+       await sql`UPDATE openpos_requests SET status = 'done', resolved_at = now()
+-        WHERE business_id = ${id} AND kind = 'premium' AND status = 'open'`;
+-      await logAction('premium.enabled', updated.name, { businessId: id });
++        WHERE business_id = ${targetId} AND kind = 'premium' AND status = 'open'`;
++      await logAction('premium.enabled', updated.name, { businessId: targetId });
+       return respond(res, 200, { ok: true, plan: 'active' });
+     }
+     const [paused] = await sql`
+       UPDATE openpos_businesses SET premium_paused_at = now()
+-      WHERE id = ${id} AND premium_enabled_at IS NOT NULL
++      WHERE id = ${targetId} AND premium_enabled_at IS NOT NULL
+       RETURNING id, name
+     `;
+     if (!paused) {
+-      const [exists] = await sql`SELECT id FROM openpos_businesses WHERE id = ${id}`;
++      const [exists] = await sql`SELECT id FROM openpos_businesses WHERE id = ${targetId}`;
+       if (!exists) fail(404, 'Business not found');
+       fail(409, 'This business is not on Premium yet');
+     }
+-    await logAction('premium.paused', paused.name, { businessId: id });
++    await logAction('premium.paused', paused.name, { businessId: targetId });
+     return respond(res, 200, { ok: true, plan: 'paused' });
+   }
+ 
+@@ -177,29 +178,31 @@ module.exports = async function handleOwner({ sql, req, res, segments, respond,
+       return respond(res, 200, { requests });
+     }
+     requireMethod(req, 'PATCH');
+-    if (!id) fail(400, 'A request is required');
+     const body = await bodyOf(req);
++    const targetId = id || body.id;
++    if (!targetId) fail(400, 'A request is required');
+     if (!['done', 'dismissed'].includes(body.status)) fail(400, 'Choose done or dismissed');
+     const [updated] = await sql`
+       UPDATE openpos_requests SET status = ${body.status}, resolved_at = now()
+-      WHERE id = ${id}
++      WHERE id = ${targetId}
+       RETURNING id, kind, business_name, email
+     `;
+     if (!updated) fail(404, 'Request not found');
+     await logAction('request.resolved', updated.business_name || updated.email,
+-      { requestId: id, kind: updated.kind, status: body.status });
++      { requestId: targetId, kind: updated.kind, status: body.status });
+     return respond(res, 200, { ok: true });
+   }
+ 
+   if (resource === 'accounts') {
+     requireMethod(req, 'DELETE');
+-    if (!id) fail(400, 'An account is required');
+     const body = await bodyOf(req);
++    const targetId = id || body.id;
++    if (!targetId) fail(400, 'An account is required');
+     const [account] = await sql`
+       SELECT a.id, a.email, b.id AS business_id, b.name AS business_name
+       FROM openpos_accounts a
+       LEFT JOIN openpos_businesses b ON b.created_by = a.id
+-      WHERE a.id = ${id}
++      WHERE a.id = ${targetId}
+     `;
+     if (!account) fail(404, 'Account not found');
+     if (account.id === user.id) fail(400, 'You cannot delete the account you are signed in with');
+@@ -220,7 +223,7 @@ module.exports = async function handleOwner({ sql, req, res, segments, respond,
+     // Resolve open requests first: the business link becomes NULL after deletion.
+     await sql`UPDATE openpos_requests SET status = 'done', resolved_at = now()
+       WHERE status = 'open' AND (email = ${account.email} OR business_id = ${account.business_id})`;
+-    await sql`DELETE FROM openpos_accounts WHERE id = ${id} RETURNING id`;
++    await sql`DELETE FROM openpos_accounts WHERE id = ${targetId} RETURNING id`;
+     await logAction('account.deleted', account.email, {
+       accountId: account.id,
+       businessId: account.business_id,
+diff --git a/src/web/cloud.js b/src/web/cloud.js
+index 342eb6c..3205ce3 100644
+--- a/src/web/cloud.js
++++ b/src/web/cloud.js
+@@ -215,7 +215,7 @@
+ 
+   async function requestPremium(message = '') {
+     requireContext();
+-    await request('workspace/premium/request', {
++    await request('workspace/premium-request', {
+       method: 'POST',
+       body: { message: String(message || '').trim() },
+       storeScoped: false
+@@ -225,7 +225,7 @@
+ 
+   async function requestDeletion(message = '') {
+     requireContext();
+-    await request('workspace/deletion/request', {
++    await request('workspace/deletion-request', {
+       method: 'POST',
+       body: { message: String(message || '').trim() },
+       storeScoped: false
+diff --git a/src/web/owner.js b/src/web/owner.js
+index 27c927d..903ef26 100644
+--- a/src/web/owner.js
++++ b/src/web/owner.js
+@@ -250,9 +250,9 @@
+ 
+   async function setPremium(business, action) {
+     try {
+-      await api(`owner/businesses/${encodeURIComponent(business.id)}`, {
++      await api('owner/businesses', {
+         method: 'PATCH',
+-        body: { premium: action }
++        body: { id: business.id, premium: action }
+       });
+       notify(action === 'enable' ? `Premium enabled for ${business.name}` : `Premium paused for ${business.name}`);
+       await loadAll();
+@@ -264,7 +264,7 @@
+ 
+   async function resolveRequest(request, status) {
+     try {
+-      await api(`owner/requests/${encodeURIComponent(request.id)}`, { method: 'PATCH', body: { status } });
++      await api('owner/requests', { method: 'PATCH', body: { id: request.id, status } });
+       notify(status === 'done' ? 'Request marked done' : 'Request dismissed');
+       await loadAll();
+     } catch (error) {
+@@ -394,9 +394,9 @@
+     confirmBtn.disabled = true;
+     $('delete-error').textContent = '';
+     try {
+-      await api(`owner/accounts/${encodeURIComponent(target.accountId)}`, {
++      await api('owner/accounts', {
+         method: 'DELETE',
+-        body: { confirm: confirmInput.value.trim() }
++        body: { id: target.accountId, confirm: confirmInput.value.trim() }
+       });
+       dialog.close();
+       notify('Account deleted');
+diff --git a/test/api-auth.test.js b/test/api-auth.test.js
+index 6b18155..e795171 100644
+--- a/test/api-auth.test.js
++++ b/test/api-auth.test.js
+@@ -580,11 +580,11 @@ test('workspace users can request Premium and account deletion', async () => {
+   const business = businesses.get(memberships.get(account.id).business_id);
+   business.premium_enabled_at = null;
+ 
+-  const premium = await invoke('workspace/premium/request', 'POST', {
++  const premium = await invoke('workspace/premium-request', 'POST', {
+     message: 'Donated 3,500 BDT'
+   }, 'https://pos.test', cookie);
+   assert.equal(premium.statusCode, 201);
+-  const deletion = await invoke('workspace/deletion/request', 'POST', {}, 'https://pos.test', cookie);
++  const deletion = await invoke('workspace/deletion-request', 'POST', {}, 'https://pos.test', cookie);
+   assert.equal(deletion.statusCode, 201);
+ 
+   const workspace = await invoke('workspace', 'GET', undefined, 'https://pos.test', cookie);
+@@ -622,8 +622,8 @@ test('developer dashboard is limited to the owner email and controls Premium and
+     assert.ok(singleShop);
+     assert.equal(singleShop.plan, 'free');
+ 
+-    const enabled = await invoke(`owner/businesses/${singleShop.id}`, 'PATCH', {
+-      premium: 'enable'
++    const enabled = await invoke('owner/businesses', 'PATCH', {
++      id: singleShop.id, premium: 'enable'
+     }, 'https://pos.test', signupCookie);
+     assert.equal(enabled.statusCode, 200);
+     assert.ok(businesses.get(singleShop.id).premium_enabled_at);
+@@ -633,29 +633,29 @@ test('developer dashboard is limited to the owner email and controls Premium and
+     assert.ok(requestsAfterEnable.body.requests.some(item => item.kind === 'premium' && item.status === 'done'));
+     assert.ok(requestsAfterEnable.body.requests.some(item => item.kind === 'deletion' && item.email === 'free@example.com' && item.accountId));
+ 
+-    const paused = await invoke(`owner/businesses/${singleShop.id}`, 'PATCH', {
+-      premium: 'pause'
++    const paused = await invoke('owner/businesses', 'PATCH', {
++      id: singleShop.id, premium: 'pause'
+     }, 'https://pos.test', signupCookie);
+     assert.equal(paused.statusCode, 200);
+     assert.ok(businesses.get(singleShop.id).premium_paused_at instanceof Date);
+-    const resumed = await invoke(`owner/businesses/${singleShop.id}`, 'PATCH', {
+-      premium: 'enable'
++    const resumed = await invoke('owner/businesses', 'PATCH', {
++      id: singleShop.id, premium: 'enable'
+     }, 'https://pos.test', signupCookie);
+     assert.equal(resumed.statusCode, 200);
+     assert.equal(businesses.get(singleShop.id).premium_paused_at, null);
+ 
+-    const selfDelete = await invoke(`owner/accounts/${ownerAccount.id}`, 'DELETE', {
+-      confirm: 'Example Shop'
++    const selfDelete = await invoke('owner/accounts', 'DELETE', {
++      id: ownerAccount.id, confirm: 'Example Shop'
+     }, 'https://pos.test', signupCookie);
+     assert.equal(selfDelete.statusCode, 400);
+ 
+-    const wrong = await invoke(`owner/accounts/${singleShop.ownerId}`, 'DELETE', {
+-      confirm: 'nope'
++    const wrong = await invoke('owner/accounts', 'DELETE', {
++      id: singleShop.ownerId, confirm: 'nope'
+     }, 'https://pos.test', signupCookie);
+     assert.equal(wrong.statusCode, 400);
+ 
+-    const deleted = await invoke(`owner/accounts/${singleShop.ownerId}`, 'DELETE', {
+-      confirm: 'Single Shop'
++    const deleted = await invoke('owner/accounts', 'DELETE', {
++      id: singleShop.ownerId, confirm: 'Single Shop'
+     }, 'https://pos.test', signupCookie);
+     assert.equal(deleted.statusCode, 200);
+     assert.equal([...accounts.values()].some(a => a.email === 'free@example.com'), false);
+diff --git a/test/cloud-context.test.js b/test/cloud-context.test.js
+index 678815e..e54bb2b 100644
+--- a/test/cloud-context.test.js
++++ b/test/cloud-context.test.js
+@@ -53,7 +53,7 @@ function createCloudModule() {
+       return response({ ok: true });
+     }
+     if (url === '/api/auth/recover') return response({ ok: true });
+-    if (url === '/api/workspace/premium/request' || url === '/api/workspace/deletion/request') {
++    if (url === '/api/workspace/premium-request' || url === '/api/workspace/deletion-request') {
+       return response({ ok: true }, 201);
+     }
+     if (url.startsWith('/api/workspace/team')) return response({ members: [] });
+@@ -207,10 +207,10 @@ test('Premium state locks extra stores and request methods call the workspace AP
+ 
+   await cloud.requestPremium('Donated 3,500 BDT');
+   await cloud.requestDeletion();
+-  assert.ok(calls.some(call => call.url === '/api/workspace/premium/request'
++  assert.ok(calls.some(call => call.url === '/api/workspace/premium-request'
+     && call.options.method === 'POST'
+     && JSON.parse(call.options.body).message === 'Donated 3,500 BDT'));
+-  assert.ok(calls.some(call => call.url === '/api/workspace/deletion/request' && call.options.method === 'POST'));
++  assert.ok(calls.some(call => call.url === '/api/workspace/deletion-request' && call.options.method === 'POST'));
+ });
+ 
+ test('settings can be fetched by key in a single cloud records request', async () => {
