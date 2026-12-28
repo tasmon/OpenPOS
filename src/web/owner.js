@@ -159,7 +159,10 @@
       { label: 'Free plan', value: formatNumber(totals.free), sub: 'One store location' },
       { label: 'Active stores', value: formatNumber(totals.stores), sub: 'All businesses' },
       { label: 'Accounts', value: formatNumber(totals.accounts), sub: 'Cloud logins' },
-      { label: 'Sales (30 days)', value: formatNumber(totals.sales30d), sub: `${formatNumber(totals.revenue30d)} total value` },
+      { label: 'Sales (30 days)', value: formatNumber(totals.sales30d),
+        sub: totals.revenue30dUsd == null
+          ? `${formatNumber(totals.revenue30d)} total value`
+          : `${formatNumber(totals.revenue30dUsd)} USD (≈ ${formatNumber(totals.revenue30d)} BDT)` },
       { label: 'Open requests', value: formatNumber(totals.openPremiumRequests + totals.openDeletionRequests),
         sub: `${totals.openPremiumRequests} premium · ${totals.openDeletionRequests} deletion` }
     ];
