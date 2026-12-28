@@ -53,7 +53,7 @@ function createCloudModule() {
       return response({ ok: true });
     }
     if (url === '/api/auth/recover') return response({ ok: true });
-    if (url === '/api/workspace/premium/request' || url === '/api/workspace/deletion/request') {
+    if (url === '/api/workspace/premium-request' || url === '/api/workspace/deletion-request') {
       return response({ ok: true }, 201);
     }
     if (url.startsWith('/api/workspace/team')) return response({ members: [] });
@@ -207,10 +207,10 @@ test('Premium state locks extra stores and request methods call the workspace AP
 
   await cloud.requestPremium('Donated 3,500 BDT');
   await cloud.requestDeletion();
-  assert.ok(calls.some(call => call.url === '/api/workspace/premium/request'
+  assert.ok(calls.some(call => call.url === '/api/workspace/premium-request'
     && call.options.method === 'POST'
     && JSON.parse(call.options.body).message === 'Donated 3,500 BDT'));
-  assert.ok(calls.some(call => call.url === '/api/workspace/deletion/request' && call.options.method === 'POST'));
+  assert.ok(calls.some(call => call.url === '/api/workspace/deletion-request' && call.options.method === 'POST'));
 });
 
 test('settings can be fetched by key in a single cloud records request', async () => {

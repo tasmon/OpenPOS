@@ -580,11 +580,11 @@ test('workspace users can request Premium and account deletion', async () => {
   const business = businesses.get(memberships.get(account.id).business_id);
   business.premium_enabled_at = null;
 
-  const premium = await invoke('workspace/premium/request', 'POST', {
+  const premium = await invoke('workspace/premium-request', 'POST', {
     message: 'Donated 3,500 BDT'
   }, 'https://pos.test', cookie);
   assert.equal(premium.statusCode, 201);
-  const deletion = await invoke('workspace/deletion/request', 'POST', {}, 'https://pos.test', cookie);
+  const deletion = await invoke('workspace/deletion-request', 'POST', {}, 'https://pos.test', cookie);
   assert.equal(deletion.statusCode, 201);
 
   const workspace = await invoke('workspace', 'GET', undefined, 'https://pos.test', cookie);
@@ -622,8 +622,8 @@ test('developer dashboard is limited to the owner email and controls Premium and
     assert.ok(singleShop);
     assert.equal(singleShop.plan, 'free');
 
-    const enabled = await invoke(`owner/businesses/${singleShop.id}`, 'PATCH', {
-      premium: 'enable'
+    const enabled = await invoke('owner/businesses', 'PATCH', {
+      id: singleShop.id, premium: 'enable'
     }, 'https://pos.test', signupCookie);
     assert.equal(enabled.statusCode, 200);
     assert.ok(businesses.get(singleShop.id).premium_enabled_at);
@@ -633,29 +633,29 @@ test('developer dashboard is limited to the owner email and controls Premium and
     assert.ok(requestsAfterEnable.body.requests.some(item => item.kind === 'premium' && item.status === 'done'));
     assert.ok(requestsAfterEnable.body.requests.some(item => item.kind === 'deletion' && item.email === 'free@example.com' && item.accountId));
 
-    const paused = await invoke(`owner/businesses/${singleShop.id}`, 'PATCH', {
-      premium: 'pause'
+    const paused = await invoke('owner/businesses', 'PATCH', {
+      id: singleShop.id, premium: 'pause'
     }, 'https://pos.test', signupCookie);
     assert.equal(paused.statusCode, 200);
     assert.ok(businesses.get(singleShop.id).premium_paused_at instanceof Date);
-    const resumed = await invoke(`owner/businesses/${singleShop.id}`, 'PATCH', {
-      premium: 'enable'
+    const resumed = await invoke('owner/businesses', 'PATCH', {
+      id: singleShop.id, premium: 'enable'
     }, 'https://pos.test', signupCookie);
     assert.equal(resumed.statusCode, 200);
     assert.equal(businesses.get(singleShop.id).premium_paused_at, null);
 
-    const selfDelete = await invoke(`owner/accounts/${ownerAccount.id}`, 'DELETE', {
-      confirm: 'Example Shop'
+    const selfDelete = await invoke('owner/accounts', 'DELETE', {
+      id: ownerAccount.id, confirm: 'Example Shop'
     }, 'https://pos.test', signupCookie);
     assert.equal(selfDelete.statusCode, 400);
 
-    const wrong = await invoke(`owner/accounts/${singleShop.ownerId}`, 'DELETE', {
-      confirm: 'nope'
+    const wrong = await invoke('owner/accounts', 'DELETE', {
+      id: singleShop.ownerId, confirm: 'nope'
     }, 'https://pos.test', signupCookie);
     assert.equal(wrong.statusCode, 400);
 
-    const deleted = await invoke(`owner/accounts/${singleShop.ownerId}`, 'DELETE', {
-      confirm: 'Single Shop'
+    const deleted = await invoke('owner/accounts', 'DELETE', {
+      id: singleShop.ownerId, confirm: 'Single Shop'
     }, 'https://pos.test', signupCookie);
     assert.equal(deleted.statusCode, 200);
     assert.equal([...accounts.values()].some(a => a.email === 'free@example.com'), false);

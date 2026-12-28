@@ -383,7 +383,7 @@ async function handleWorkspace(sql, req, res, segments) {
     return respond(res, 200, { ok: true });
   }
 
-  if (resource === 'premium' && memberId === 'request') {
+  if (resource === 'premium-request' || (resource === 'premium' && memberId === 'request')) {
     requireMethod(req, 'POST');
     if (!['owner', 'admin'].includes(membership.role)) fail(403, 'Only owners and admins can request Premium');
     if (premiumState(membership).active) fail(409, 'Premium is already active for this business');
@@ -395,7 +395,7 @@ async function handleWorkspace(sql, req, res, segments) {
     return respond(res, 201, { ok: true, id });
   }
 
-  if (resource === 'deletion' && memberId === 'request') {
+  if (resource === 'deletion-request' || (resource === 'deletion' && memberId === 'request')) {
     requireMethod(req, 'POST');
     if (!MANAGER_ROLES.has(membership.role)) fail(403, 'Only owners, admins and managers can request account deletion');
     const body = await bodyOf(req);

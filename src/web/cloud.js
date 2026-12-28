@@ -215,7 +215,7 @@
 
   async function requestPremium(message = '') {
     requireContext();
-    await request('workspace/premium/request', {
+    await request('workspace/premium-request', {
       method: 'POST',
       body: { message: String(message || '').trim() },
       storeScoped: false
@@ -225,7 +225,7 @@
 
   async function requestDeletion(message = '') {
     requireContext();
-    await request('workspace/deletion/request', {
+    await request('workspace/deletion-request', {
       method: 'POST',
       body: { message: String(message || '').trim() },
       storeScoped: false

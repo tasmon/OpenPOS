@@ -250,9 +250,9 @@
 
   async function setPremium(business, action) {
     try {
-      await api(`owner/businesses/${encodeURIComponent(business.id)}`, {
+      await api('owner/businesses', {
         method: 'PATCH',
-        body: { premium: action }
+        body: { id: business.id, premium: action }
       });
       notify(action === 'enable' ? `Premium enabled for ${business.name}` : `Premium paused for ${business.name}`);
       await loadAll();
@@ -264,7 +264,7 @@
 
   async function resolveRequest(request, status) {
     try {
-      await api(`owner/requests/${encodeURIComponent(request.id)}`, { method: 'PATCH', body: { status } });
+      await api('owner/requests', { method: 'PATCH', body: { id: request.id, status } });
       notify(status === 'done' ? 'Request marked done' : 'Request dismissed');
       await loadAll();
     } catch (error) {
@@ -394,9 +394,9 @@
     confirmBtn.disabled = true;
     $('delete-error').textContent = '';
     try {
-      await api(`owner/accounts/${encodeURIComponent(target.accountId)}`, {
+      await api('owner/accounts', {
         method: 'DELETE',
-        body: { confirm: confirmInput.value.trim() }
+        body: { id: target.accountId, confirm: confirmInput.value.trim() }
       });
       dialog.close();
       notify('Account deleted');
