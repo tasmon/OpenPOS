@@ -1,0 +1,231 @@
+diff --git a/src/web/owner.css b/src/web/owner.css
+new file mode 100644
+index 0000000..4eea975
+--- /dev/null
++++ b/src/web/owner.css
+@@ -0,0 +1,70 @@
++/* OpenPOS Owner dashboard: separate page at /owner, loaded after base.css. */
++.owner-body { min-height: 100vh; }
++
++.owner-center {
++  display: grid; place-content: center; justify-items: center; gap: 8px;
++  min-height: 100vh; padding: 24px;
++  background:
++    radial-gradient(900px 480px at 85% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
++    var(--bg);
++}
++.owner-logo { width: 56px; height: 56px; border-radius: 14px; margin-bottom: 4px; }
++.owner-login-card { width: min(440px, 100%); padding: 28px; box-shadow: var(--shadow-lg); }
++.owner-login-card h1 { margin-bottom: 8px; font-size: 1.45rem; }
++.owner-login-card > .muted { margin-bottom: 18px; }
++.owner-login-card .btn-lg { width: 100%; }
++.owner-login-card code { font: 600 .82em var(--mono); }
++
++.owner-shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
++.owner-side {
++  position: sticky; top: 0; display: flex; flex-direction: column; gap: 18px;
++  height: 100vh; padding: 18px 14px; border-right: 1px solid var(--line); background: var(--surface);
++}
++.owner-side .brand { padding: 4px 8px; }
++.owner-nav { display: grid; gap: 2px; }
++.owner-nav button {
++  display: flex; align-items: center; justify-content: space-between; gap: 8px;
++  min-height: 38px; padding: 0 12px; border: 0; border-radius: var(--radius-sm);
++  background: transparent; color: var(--muted); font: 600 .9rem var(--font); text-align: left; cursor: pointer;
++}
++.owner-nav button:hover { background: var(--surface-3); color: var(--fg); }
++.owner-nav button[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
++.owner-side-foot { display: grid; gap: 8px; margin-top: auto; padding: 10px 8px 0; border-top: 1px solid var(--line); font-size: .82rem; }
++.owner-side-foot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++
++.owner-main { min-width: 0; padding: 22px clamp(16px, 3vw, 34px) 48px; }
++.owner-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
++.owner-top h1 { font-size: 1.55rem; }
++.owner-kpis { margin-bottom: 18px; }
++.owner-kpis .kpi small { color: var(--muted); font-size: .78rem; }
++.owner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start; }
++.owner-grid .card > h2 { margin-bottom: 12px; font-size: 1.02rem; }
++.owner-table-wrap { max-height: calc(100vh - 220px); }
++
++.owner-bars { display: flex; align-items: flex-end; gap: 6px; height: 150px; padding-top: 8px; }
++.owner-bar { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; height: 100%; }
++.owner-bar-fill { width: 100%; max-width: 26px; min-height: 3px; border-radius: 4px 4px 0 0; background: var(--accent); }
++.owner-bar-fill.is-zero { background: var(--line-strong); }
++.owner-bar span { color: var(--muted); font-size: .68rem; white-space: nowrap; }
++.owner-bar strong { color: var(--fg-2); font-size: .76rem; font-variant-numeric: tabular-nums; }
++
++.owner-activity { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
++.owner-activity li { display: grid; gap: 1px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: .86rem; }
++.owner-activity li:last-child { border-bottom: 0; }
++.owner-activity strong { color: var(--fg); }
++.owner-activity span { color: var(--muted); font-size: .8rem; }
++
++.owner-request-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
++.owner-request-list li { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
++.owner-request-list li.is-resolved { opacity: .68; }
++.owner-request-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
++.owner-request-list p { margin: 0; color: var(--fg-2); font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
++.owner-request-list .muted { font-size: .8rem; }
++
++@media (max-width: 860px) {
++  .owner-shell { grid-template-columns: 1fr; }
++  .owner-side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); }
++  .owner-nav { grid-auto-flow: column; overflow-x: auto; }
++  .owner-side-foot { display: flex; align-items: center; margin: 0 0 0 auto; padding: 0; border-top: 0; }
++  .owner-table-wrap { max-height: none; }
++}
+diff --git a/src/web/owner.html b/src/web/owner.html
+new file mode 100644
+index 0000000..4b369dc
+--- /dev/null
++++ b/src/web/owner.html
+@@ -0,0 +1,149 @@
++<!doctype html>
++<html lang="en">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width,initial-scale=1">
++  <meta name="theme-color" content="#1f6feb">
++  <meta name="robots" content="noindex,nofollow">
++  <title>OpenPOS Owner — developer dashboard</title>
++  <link rel="icon" href="icon.png">
++  <link rel="stylesheet" href="base.css">
++  <link rel="stylesheet" href="owner.css">
++</head>
++<body class="owner-body">
++  <div id="owner-loading" class="owner-center">
++    <img src="icon.png" alt="" class="owner-logo">
++    <strong>OpenPOS Owner</strong>
++    <span class="muted">Checking access…</span>
++  </div>
++
++  <section id="owner-login" class="owner-center" hidden>
++    <div class="card owner-login-card">
++      <span class="eyebrow">Developer dashboard</span>
++      <h1>Owner sign in</h1>
++      <p class="muted">Sign in with the OpenPOS account whose email address is set as the owner email (<code>OPENPOS_OWNER_EMAIL</code>). GitHub sign-in is not used by OpenPOS.</p>
++      <form id="owner-login-form" class="stack-form">
++        <label class="field"><span class="field-label">Email address</span><input name="email" type="email" autocomplete="email" required></label>
++        <label class="field"><span class="field-label">Password</span><input name="password" type="password" autocomplete="current-password" required></label>
++        <button type="submit" class="btn btn-primary btn-lg" id="owner-login-submit">Sign in</button>
++      </form>
++      <p id="owner-login-error" class="form-message" role="alert"></p>
++      <p class="fine-print"><a href="./">Back to OpenPOS</a></p>
++    </div>
++  </section>
++
++  <section id="owner-denied" class="owner-center" hidden>
++    <div class="card owner-login-card">
++      <span class="eyebrow">Developer dashboard</span>
++      <h1>Access only for the owner</h1>
++      <p class="muted">The account you are signed in with is not the OpenPOS owner account. Sign out, then sign in with the owner email address.</p>
++      <div class="button-row">
++        <button id="owner-denied-signout" class="btn btn-primary" type="button">Sign out</button>
++        <a class="btn btn-secondary" href="./">Go to OpenPOS</a>
++      </div>
++    </div>
++  </section>
++
++  <div id="owner-app" class="owner-shell" hidden>
++    <aside class="owner-side">
++      <a class="brand" href="./owner"><img src="icon.png" alt="" class="brand-logo"><span>Owner</span></a>
++      <nav id="owner-nav" class="owner-nav" aria-label="Developer dashboard">
++        <button type="button" data-view="overview">Overview</button>
++        <button type="button" data-view="businesses">Businesses</button>
++        <button type="button" data-view="requests">Requests <span id="nav-request-count" class="badge badge-accent" hidden></span></button>
++        <button type="button" data-view="activity">Activity</button>
++      </nav>
++      <div class="owner-side-foot">
++        <span id="owner-email" class="muted"></span>
++        <button id="owner-signout" class="btn btn-ghost btn-sm" type="button">Sign out</button>
++      </div>
++    </aside>
++
++    <main class="owner-main">
++      <header class="owner-top">
++        <div>
++          <h1 id="owner-title">Overview</h1>
++          <p id="owner-subtitle" class="page-subtitle"></p>
++        </div>
++        <button id="owner-refresh" class="btn btn-secondary" type="button">Refresh</button>
++      </header>
++      <p id="owner-error" class="banner banner-error" role="alert" hidden></p>
++
++      <section id="view-overview" class="owner-view">
++        <div id="owner-kpis" class="kpi-grid owner-kpis"></div>
++        <div class="owner-grid">
++          <div class="card">
++            <h2>New businesses — last 14 days</h2>
++            <div id="owner-growth" class="owner-bars" aria-label="New businesses per day"></div>
++          </div>
++          <div class="card">
++            <h2>Recent activity</h2>
++            <ul id="owner-activity-compact" class="owner-activity"></ul>
++          </div>
++        </div>
++      </section>
++
++      <section id="view-businesses" class="owner-view" hidden>
++        <div class="card table-card">
++          <div class="table-toolbar">
++            <label class="search-field"><input id="business-search" type="search" placeholder="Search business or owner email" aria-label="Search businesses"></label>
++            <span id="businesses-count" class="muted"></span>
++          </div>
++          <div class="table-wrap owner-table-wrap">
++            <table class="data-table">
++              <thead><tr><th>Business</th><th>Owner email</th><th class="num">Stores</th><th class="num">Team</th><th>Plan</th><th>Created</th><th class="actions-col">Actions</th></tr></thead>
++              <tbody id="businesses-list"></tbody>
++            </table>
++          </div>
++          <div id="businesses-empty" class="empty-state" hidden><strong>No businesses</strong><span>No business matches this search.</span></div>
++        </div>
++      </section>
++
++      <section id="view-requests" class="owner-view" hidden>
++        <div class="owner-grid">
++          <div class="card">
++            <h2>Premium requests</h2>
++            <ul id="premium-requests-list" class="owner-request-list"></ul>
++            <div id="premium-requests-empty" class="empty-state" hidden><strong>No premium requests</strong><span>New requests appear here.</span></div>
++          </div>
++          <div class="card">
++            <h2>Account deletion requests</h2>
++            <ul id="deletion-requests-list" class="owner-request-list"></ul>
++            <div id="deletion-requests-empty" class="empty-state" hidden><strong>No deletion requests</strong><span>New requests appear here.</span></div>
++          </div>
++        </div>
++      </section>
++
++      <section id="view-activity" class="owner-view" hidden>
++        <div class="card table-card">
++          <div class="table-wrap owner-table-wrap">
++            <table class="data-table">
++              <thead><tr><th>When</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
++              <tbody id="owner-audit-list"></tbody>
++            </table>
++          </div>
++          <div id="owner-audit-empty" class="empty-state" hidden><strong>No activity yet</strong><span>Your enable, pause and delete actions appear here.</span></div>
++        </div>
++      </section>
++    </main>
++  </div>
++
++  <dialog id="delete-dialog" class="dialog">
++    <form id="delete-form" method="dialog" class="dialog-form">
++      <header class="dialog-header"><h2>Delete account</h2></header>
++      <div class="dialog-body">
++        <p id="delete-summary"></p>
++        <p class="muted" id="delete-hint"></p>
++        <label class="field"><span class="field-label" id="delete-confirm-label">Type to confirm</span><input id="delete-confirm-input" autocomplete="off" required></label>
++        <p id="delete-error" class="form-message" role="alert"></p>
++      </div>
++      <footer class="dialog-footer">
++        <button type="submit" id="delete-confirm-btn" class="btn btn-danger">Delete account</button>
++        <button type="button" id="delete-cancel-btn" class="btn btn-secondary">Cancel</button>
++      </footer>
++    </form>
++  </dialog>
++
++  <script src="owner.js"></script>
++</body>
++</html>
