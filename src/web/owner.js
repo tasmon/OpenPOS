@@ -159,10 +159,7 @@
       { label: 'Free plan', value: formatNumber(totals.free), sub: 'One store location' },
       { label: 'Active stores', value: formatNumber(totals.stores), sub: 'All businesses' },
       { label: 'Accounts', value: formatNumber(totals.accounts), sub: 'Cloud logins' },
-      { label: 'Sales (30 days)', value: formatNumber(totals.sales30d),
-        sub: totals.revenue30dUsd == null
-          ? `${formatNumber(totals.revenue30d)} total value`
-          : `${formatNumber(totals.revenue30dUsd)} USD (≈ ${formatNumber(totals.revenue30d)} BDT)` },
+      { label: 'Items sold (30 days)', value: formatNumber(totals.itemsSold30d), sub: `${totals.sales30d} sales` },
       { label: 'Open requests', value: formatNumber(totals.openPremiumRequests + totals.openDeletionRequests),
         sub: `${totals.openPremiumRequests} premium · ${totals.openDeletionRequests} deletion` }
     ];
@@ -243,6 +240,7 @@
         el('td', { className: 'cell-strong', text: item.name }),
         el('td', { text: item.ownerEmail }),
         el('td', { className: 'num', text: String(item.storeCount) }),
+        el('td', { className: 'num', text: String(item.itemsSold) }),
         el('td', { className: 'num', text: String(item.memberCount) }),
         el('td', {}, planBadge(item.plan)),
         el('td', { className: 'muted', text: formatDate(item.createdAt) }),
